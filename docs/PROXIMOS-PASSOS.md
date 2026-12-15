@@ -32,7 +32,7 @@ Antes de commitar: `cargo fmt --check && cargo clippy --workspace -- -D warnings
 20. ✅ **Cadeia no callback** [M1.14]: buffer pré-alocado; `--gain`.
 21. ✅ **Medidor ASCII** [M1.15]: 20 Hz, entrada/saída, xruns.
 22. ✅ **Comandos em tempo real** [M1.16]: stdin `g 6`, `b`, `q`.
-23. **Render WAV** [M1.17]: `render in.wav out.wav --gain` com `hound`.
+23. ✅ **Render WAV** [M1.17]: `render in.wav out.wav --gain` com `hound`.
 24. **Checar 48 kHz** [M1.18]: erro claro em pt-BR.
 25. **Guia do Windows** [M1.19]: `docs/CONFIGURACAO-WINDOWS.md`.
 26. **Fechar o M1** [M1.20]: medir latência, CHANGELOG, tag `v0.1.0`.

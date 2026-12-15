@@ -1,9 +1,11 @@
 mod run;
+mod wav;
 use std::process::ExitCode;
 use vozen_engine::devices;
 
 fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {
+        Some("render") => wav::run(),
         Some("run") => run::run(),
         Some("devices") => match devices::list() {
             Ok(list) => {
@@ -24,7 +26,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("Uso: vozen devices | run --input N --output N [--gain DB]");
+            eprintln!("Uso: vozen devices | run --input N --output N [--gain DB] | render in.wav out.wav --gain DB");
             ExitCode::FAILURE
         }
     }
