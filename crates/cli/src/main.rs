@@ -8,6 +8,9 @@ fn main() -> ExitCode {
                 if list.inputs.is_empty() && list.outputs.is_empty() {
                     println!("Nenhum dispositivo encontrado.");
                 }
+                if let Some(index) = vozen_engine::cable::find_virtual_cable(&list.outputs) {
+                    println!("VB-Cable detectado na saída {index}.");
+                }
                 for line in list.lines() {
                     println!("{line}");
                 }
