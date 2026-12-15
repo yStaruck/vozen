@@ -82,11 +82,19 @@ fn render(args: Vec<String>) -> Result<()> {
     }
     let reader = WavReader::open(input)?;
     check(reader.spec())?;
-    let file = File::create_new(output)?;
-    let result = process(reader, BufWriter::new(file), gain);
-    if result.is_err() {
-        std::fs::remove_file(output)?;
+    // Publish only a complete WAV. Never unlink the user-supplied destination.
+    let dest = std::path::Path::new(output);
+    if dest.try_exists()? {
+        return Err("O destino já existe".into());
     }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos();
+    let temp = dest.with_file_name(format!(".vozen-{}-{stamp}.part", std::process::id()));
+    let file = File::create_new(&temp)?;
+    let result = process(reader, BufWriter::new(file), gain)
+        .and_then(|()| Ok(std::fs::hard_link(&temp, dest)?));
+    std::fs::remove_file(temp)?;
     result
 }
 
@@ -122,21 +130,26 @@ mod tests {
         .unwrap();
         writer.write_sample(1i16).unwrap();
         writer.finalize().unwrap();
-        let f = File::options().write(true).open(&src).unwrap();
-        f.set_len(44).unwrap();
-        drop(f);
-        let args = || {
-            vec![
+        let run = || {
+            render(vec![
                 src.display().to_string(),
                 dst.display().to_string(),
                 "--gain".into(),
                 "0".into(),
-            ]
+            ])
         };
-        assert!(render(args()).is_err());
+        run().unwrap();
+        assert_eq!(WavReader::open(&dst).unwrap().duration(), 1);
+        assert!(run().is_err());
+        assert_eq!(WavReader::open(&dst).unwrap().duration(), 1);
+        std::fs::remove_file(&dst).unwrap();
+        let f = File::options().write(true).open(&src).unwrap();
+        f.set_len(44).unwrap();
+        drop(f);
+        assert!(run().is_err());
         let clean = !dst.exists();
         std::fs::write(&dst, b"old").unwrap();
-        assert!(render(args()).is_err());
+        assert!(run().is_err());
         assert_eq!(std::fs::read(&dst).unwrap(), b"old");
         std::fs::remove_file(src).unwrap();
         std::fs::remove_file(dst).unwrap();
