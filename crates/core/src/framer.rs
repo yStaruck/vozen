@@ -35,6 +35,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn irregular_blocks_keep_ten_milliseconds() {
+        // Independent oracle: do not derive the expected delay from FRAME.
+        let mut x: Vec<_> = (1..=1931).map(|i| i as f32).collect();
+        let expected: Vec<_> = [0.; 480].into_iter().chain(x.iter().copied()).collect();
+        x.extend([0.; 480]);
+        let mut framer = Framer::default();
+        framer.process(&mut [], |_| panic!("empty callback"));
+        let mut offset = 0;
+        for size in [479, 1, 481, 2, 960, 488] {
+            framer.process(&mut x[offset..offset + size], |_| {});
+            offset += size;
+        }
+        assert_eq!(offset, x.len());
+        assert_eq!(x, expected);
+    }
+    #[test]
     fn exact_delay_including_tail() {
         for size in [1, 100, 480, 1000] {
             let mut framer = Framer::default();
