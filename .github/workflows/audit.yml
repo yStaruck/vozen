@@ -30,10 +30,6 @@ jobs:
   audit:
     needs: discover
     runs-on: windows-latest
-    permissions:
-      contents: read
-      checks: write
-      issues: write
     strategy:
       fail-fast: false
       matrix:
@@ -45,7 +41,6 @@ jobs:
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
         with:
           tool: cargo-audit
-      - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          working-directory: ${{ matrix.directory }}
+      - name: Check tracked lockfile
+        working-directory: ${{ matrix.directory }}
+        run: cargo audit --file Cargo.lock
