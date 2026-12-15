@@ -36,10 +36,16 @@ fn duplex_without_allocations() {
     );
     let mut out = [0u16; 256];
     COUNT.with(|n| n.set(0));
+    let mut heard = false;
     for _ in 0..1000 {
         input.feed(&[1024i16; 256], 2);
-        render(&mut rx, &mut out, 2);
+        let ready = render(&mut rx, &mut out, 2);
+        heard |= ready && out.iter().any(|&x| x != 32768);
         std::hint::black_box(&out);
     }
     assert_eq!(COUNT.with(Cell::get), 0);
+    assert!(
+        heard,
+        "duplex must leave prefill and produce non-silent samples"
+    );
 }
