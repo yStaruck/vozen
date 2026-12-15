@@ -4,6 +4,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Não lançado]
 
+### Alterado
+- Renomeado para Vozen. O executável agora se chama `vozen`.
+
 ### Adicionado
 - Documentação de arquitetura (pipeline em Mermaid), DSP e stack.
 - Presets de exemplo: `voz-clara`, `podcast`, `jogo-noturno`.

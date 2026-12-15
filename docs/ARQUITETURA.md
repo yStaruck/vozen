@@ -63,13 +63,13 @@ O `cpal` usa só o modo **compartilhado** do WASAPI (modo exclusivo exigiria o c
 ```
 Cargo.toml                 # workspace
 crates/
-├── core/                  # mic-tuner-core: DSP puro, sem I/O (testável em qualquer SO)
+├── core/                  # vozen-core: DSP puro, sem I/O (testável em qualquer SO)
 │   └── src/
 │       ├── lib.rs
 │       ├── dsp.rs         # ganho, GainSmoother, NoiseGate
 │       ├── biquad.rs      # filtros (passa-altas; depois EQ)
 │       └── meter.rs       # pico e RMS
-└── cli/                   # mic-tuner-cli: linha de comando
+└── cli/                   # vozen-cli: linha de comando
     └── src/main.rs
 ```
 

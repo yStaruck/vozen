@@ -1,4 +1,4 @@
-# Presets
+# Presets do Vozen
 
 Cada preset é um arquivo JSON. Todos os valores de nível usam **dB**, tempos em **ms** e frequências em **Hz**.
 

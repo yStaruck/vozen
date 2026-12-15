@@ -1,4 +1,4 @@
-# Plano v1: mic-tuner
+# Plano v1: Vozen
 
 > Plano de implementação da versão 1.0. Uma tarefa = um commit pequeno, com teste.
 > Escrito para quem não é especialista em áudio: cada decisão tem um "porquê" curto.
@@ -27,15 +27,15 @@ Total: ~100 tarefas ≈ 5 meses em ritmo de 1 por dia útil. Cada commit compila
 Por quê: separar o **DSP puro** (testável em qualquer SO, sem dispositivos) do **áudio real** (Windows/cpal) e da **interface** (Tauri).
 
 ```
-mic-tuner/
+vozen/
 ├── Cargo.toml                 # workspace virtual + [profile.release]
 ├── crates/
-│   ├── core/                  # mic-tuner-core: DSP, presets, parâmetros. Sem I/O.
+│   ├── core/                  # vozen-core: DSP, presets, parâmetros. Sem I/O.
 │   │   ├── src/{lib, dsp, biquad, meter, testsig, params, limiter, gate, framer,
 │   │   │        denoise, eq, dynamics, chain, mixer, preset}.rs + fx/ (modvoz)
 │   │   └── tests/no_alloc.rs  # garante zero alocação no processamento
-│   ├── engine/                # mic-tuner-engine: cpal, threads, ring buffers, decodificação
-│   └── cli/                   # mic-tuner-cli: devices, run, render, bench
+│   ├── engine/                # vozen-engine: cpal, threads, ring buffers, decodificação
+│   └── cli/                   # vozen-cli: devices, run, render, bench
 └── app/                       # Tauri (M3)
     ├── src-tauri/             # comandos IPC, estado, atalhos
     └── ui/                    # HTML/CSS/JS estáticos, sem bundler
@@ -136,7 +136,7 @@ Faixas validadas: ganho -20..+40 dB · `strength` 0..1 · EQ até 8 bandas (20..
 | Unitário DSP | Sinais sintéticos (`testsig`) e Goertzel |
 | Propriedades | Nada passa do teto, sem NaN, sem saltos ao mudar parâmetro |
 | Zero alocação | `tests/no_alloc.rs` com alocador contador |
-| Render offline | `mic-tuner-cli render in.wav out.wav --preset X` |
+| Render offline | `vozen render in.wav out.wav --preset X` |
 | Dispositivo real | Checklist manual por marco (30 min sem estalos, Discord, desconectar USB, CPU) |
 
 ## 3. CI

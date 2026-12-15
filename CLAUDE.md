@@ -1,4 +1,4 @@
-# mic-tuner — guia para sessões do Claude Code
+# Vozen — guia para sessões do Claude Code
 
 App **desktop para Windows** (não é SaaS) em Rust que trata o microfone em tempo real:
 volume sem estalos, supressão de ruído (RNNoise), "Estúdio" com monitor/EQ/compressor,
