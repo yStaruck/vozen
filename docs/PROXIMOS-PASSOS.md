@@ -29,7 +29,7 @@ Antes de commitar: `cargo fmt --check && cargo clippy --workspace -- -D warnings
 17. ✅ **Conversões** [M1.11]: entrelaçado ↔ mono, i16/u16 ↔ f32.
 18. ✅ **Ring com deriva** [M1.12]: teste 48000 vs 48010 Hz.
 19. ✅ **Passthrough cru** [M1.13]: captura → ring → saída; `run --input --output`.
-20. **Cadeia no callback** [M1.14]: buffer pré-alocado; `--gain`.
+20. ✅ **Cadeia no callback** [M1.14]: buffer pré-alocado; `--gain`.
 21. **Medidor ASCII** [M1.15]: 20 Hz, entrada/saída, xruns.
 22. **Comandos em tempo real** [M1.16]: stdin `g 6`, `b`, `q`.
 23. **Render WAV** [M1.17]: `render in.wav out.wav --gain` com `hound`.

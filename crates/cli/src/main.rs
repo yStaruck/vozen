@@ -24,7 +24,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("Uso: vozen devices | run --input N --output N");
+            eprintln!("Uso: vozen devices | run --input N --output N [--gain DB]");
             ExitCode::FAILURE
         }
     }

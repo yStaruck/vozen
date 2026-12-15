@@ -594,6 +594,7 @@ version = "0.0.1"
 dependencies = [
  "cpal",
  "rtrb",
+ "vozen-core",
 ]
 
 [[package]]

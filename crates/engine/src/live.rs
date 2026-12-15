@@ -2,21 +2,40 @@ use crate::{
     convert::{mono, Sample},
     ring::{Capture, Playback},
 };
+use std::sync::Arc;
+use vozen_core::{chain::VoiceChain, params::EngineParams};
 
 pub struct Input {
     tx: Capture,
+    chain: VoiceChain,
+    params: Arc<EngineParams>,
+    scratch: [f32; 512],
 }
 
 impl Input {
-    pub fn new(tx: Capture) -> Self {
-        Self { tx }
+    pub fn new(tx: Capture, params: Arc<EngineParams>) -> Self {
+        Self {
+            tx,
+            chain: VoiceChain::new(48000.0, &params),
+            params,
+            scratch: [0.0; 512],
+        }
     }
     pub fn feed<T: Sample>(&mut self, samples: &[T], channels: usize) {
         if channels == 0 {
             return;
         }
-        for frame in samples.chunks_exact(channels) {
-            self.tx.push(mono(frame));
+        let mut frames = samples.chunks_exact(channels);
+        while frames.len() > 0 {
+            let size = frames.len().min(self.scratch.len());
+            let block = &mut self.scratch[..size];
+            for (dest, frame) in block.iter_mut().zip(frames.by_ref()) {
+                *dest = mono(frame);
+            }
+            self.chain.process(block, &self.params);
+            for &x in block.iter() {
+                self.tx.push(x);
+            }
         }
     }
 }
@@ -85,7 +104,7 @@ pub mod windows {
         .map_err(|e| format!("Saída: {e}"))
     }
 
-    pub fn open(input: usize, output: usize) -> Result<Session, String> {
+    pub fn open(input: usize, output: usize, params: Arc<EngineParams>) -> Result<Session, String> {
         let host = cpal::default_host();
         let mic = host
             .input_devices()
@@ -103,7 +122,7 @@ pub mod windows {
             return Err("Configure ambos em 48 kHz".into());
         }
         let (tx, rx) = crate::ring::pair(4096);
-        let source = Input::new(tx);
+        let source = Input::new(tx, params);
         let failed = Arc::new(AtomicBool::new(false));
         let input_stream = match a.sample_format() {
             SampleFormat::F32 => capture::<f32>(&mic, &a.config(), source, failed.clone()),
@@ -130,9 +149,21 @@ pub mod windows {
 mod tests {
     use super::*;
     #[test]
+    fn gain_across_large_callback() {
+        let (tx, mut rx) = crate::ring::pair(2048);
+        let p = Arc::new(EngineParams::new());
+        p.set_gain_db(6.0);
+        let mut input = Input::new(tx, p);
+        input.feed(&[0.25; 1024], 1);
+        let mut out = [0.0f32; 600];
+        render(&mut rx, &mut out, 1);
+        assert!(out.iter().all(|s| (*s - 0.4988156).abs() < 0.00001));
+    }
+
+    #[test]
     fn fake_duplex() {
         let (tx, mut rx) = crate::ring::pair(16);
-        let mut input = Input::new(tx);
+        let mut input = Input::new(tx, Arc::new(EngineParams::new()));
         let mut block = [1i16; 8];
         render(&mut rx, &mut block, 2);
         assert_eq!(block, [0; 8]);
