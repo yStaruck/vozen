@@ -25,7 +25,7 @@ Antes de commitar: `cargo fmt --check && cargo clippy --workspace -- -D warnings
 13. ✅ **VoiceChain v1** [M1.07]: Ganho → Limitador; `set_target_db` só quando mudar.
 14. ✅ **Teste de zero alocação** [M1.08]: `tests/no_alloc.rs` com alocador contador.
 15. ✅ **Listar dispositivos** [M1.09]: entra o `cpal`; `vozen devices`.
-16. **Detectar VB-Cable** [M1.10]: `find_virtual_cable` pura; teste com nomes falsos.
+16. ✅ **Detectar VB-Cable** [M1.10]: `find_virtual_cable` pura; teste com nomes falsos.
 17. **Conversões** [M1.11]: entrelaçado ↔ mono, i16/u16 ↔ f32.
 18. **Ring com deriva** [M1.12]: teste 48000 vs 48010 Hz.
 19. **Passthrough cru** [M1.13]: captura → ring → saída; `run --input --output`.
