@@ -6,7 +6,7 @@ members = ["crates/core", "crates/cli"]
 version = "0.0.1"
 edition = "2021"
 license-file = "LICENSE"
-repository = "https://github.com/yStaruck/mic-tuner"
+repository = "https://github.com/yStaruck/vozen"
 publish = false
 
 [profile.release]

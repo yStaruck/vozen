@@ -1,6 +1,6 @@
 [package]
-name = "mic-tuner-cli"
-description = "Command-line front end for mic-tuner"
+name = "vozen-cli"
+description = "Command-line front end for Vozen"
 version.workspace = true
 edition.workspace = true
 license-file.workspace = true
@@ -8,8 +8,8 @@ repository.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "mic-tuner-cli"
+name = "vozen"
 path = "src/main.rs"
 
 [dependencies]
-mic-tuner-core = { path = "../core" }
+vozen-core = { path = "../core" }

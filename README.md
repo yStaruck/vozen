@@ -1,16 +1,16 @@
 <div align="center">
 
-# 🎙️ mic-tuner
+# 🎙️ Vozen
 
 **Seu microfone com som de estúdio, em tempo real.**
 
 <sub>Rust · DSP · WASAPI · Tauri · parte do [grimório do staruck](https://github.com/yStaruck)</sub>
 
-[![CI](https://github.com/yStaruck/mic-tuner/actions/workflows/ci.yml/badge.svg)](https://github.com/yStaruck/mic-tuner/actions/workflows/ci.yml) ![Rust](https://img.shields.io/badge/Rust-stable-b7410e?style=flat-square&logo=rust&logoColor=white&labelColor=1a1030) ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square&logo=windows&logoColor=white&labelColor=1a1030) ![Status](https://img.shields.io/badge/status-na%20forja%20(M1)-f5c46b?style=flat-square&labelColor=1a1030) ![Licença](https://img.shields.io/badge/licen%C3%A7a-todos%20os%20direitos%20reservados-8b5cf6?style=flat-square&labelColor=1a1030)
+[![CI](https://github.com/yStaruck/vozen/actions/workflows/ci.yml/badge.svg)](https://github.com/yStaruck/vozen/actions/workflows/ci.yml) ![Rust](https://img.shields.io/badge/Rust-stable-b7410e?style=flat-square&logo=rust&logoColor=white&labelColor=1a1030) ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?style=flat-square&logo=windows&logoColor=white&labelColor=1a1030) ![Status](https://img.shields.io/badge/status-na%20forja%20(M1)-f5c46b?style=flat-square&labelColor=1a1030) ![Licença](https://img.shields.io/badge/licen%C3%A7a-todos%20os%20direitos%20reservados-8b5cf6?style=flat-square&labelColor=1a1030)
 
 </div>
 
-[![CI](https://github.com/yStaruck/mic-tuner/actions/workflows/ci.yml/badge.svg)](https://github.com/yStaruck/mic-tuner/actions/workflows/ci.yml)
+[![CI](https://github.com/yStaruck/vozen/actions/workflows/ci.yml/badge.svg)](https://github.com/yStaruck/vozen/actions/workflows/ci.yml)
 
 Fundação de um **aplicativo para Windows que ajusta a entrada de áudio (microfone)** em tempo real, com baixa latência e baixo consumo.
 
@@ -52,7 +52,7 @@ A saída precisa de um dispositivo de áudio virtual (por exemplo, VB-Cable) par
 ## Rodando
 
 ```bash
-cargo run -p mic-tuner-cli
+cargo run -p vozen-cli --bin vozen
 cargo test --workspace
 cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings

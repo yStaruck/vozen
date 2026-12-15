@@ -1,8 +1,8 @@
-use mic_tuner_core::{dsp, meter};
+use vozen_core::{dsp, meter};
 
 fn main() {
     println!(
-        "mic-tuner {}: DSP demo (the audio engine arrives in M1)",
+        "Vozen {}: DSP demo (the audio engine arrives in M1)",
         env!("CARGO_PKG_VERSION")
     );
 

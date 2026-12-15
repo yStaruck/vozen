@@ -3,12 +3,12 @@
 version = 4
 
 [[package]]
-name = "mic-tuner-cli"
+name = "vozen-cli"
 version = "0.0.1"
 dependencies = [
- "mic-tuner-core",
+ "vozen-core",
 ]
 
 [[package]]
-name = "mic-tuner-core"
+name = "vozen-core"
 version = "0.0.1"

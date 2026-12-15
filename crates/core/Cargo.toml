@@ -1,6 +1,6 @@
 [package]
-name = "mic-tuner-core"
-description = "Pure DSP building blocks for mic-tuner (no I/O, no devices)"
+name = "vozen-core"
+description = "Pure DSP building blocks for Vozen (no I/O, no devices)"
 version.workspace = true
 edition.workspace = true
 license-file.workspace = true

@@ -1,6 +1,6 @@
 # Instruções para o GitHub Copilot
 
-Projeto: **mic-tuner**
+Projeto: **Vozen**
 Stack: Rust, cpal (WASAPI), nnnoiseless (RNNoise), Tauri para a UI no futuro, Windows
 
 ## Regras gerais
