@@ -4,6 +4,7 @@
 //! The real-time engine (cpal, threads, ring buffers) lives in other crates.
 
 pub mod biquad;
+pub mod chain;
 pub mod dsp;
 pub mod limiter;
 pub mod meter;
