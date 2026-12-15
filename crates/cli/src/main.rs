@@ -1,8 +1,10 @@
+mod run;
 use std::process::ExitCode;
 use vozen_engine::devices;
 
 fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {
+        Some("run") => run::run(),
         Some("devices") => match devices::list() {
             Ok(list) => {
                 if list.inputs.is_empty() && list.outputs.is_empty() {
@@ -22,7 +24,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("Uso: vozen devices");
+            eprintln!("Uso: vozen devices | run --input N --output N");
             ExitCode::FAILURE
         }
     }

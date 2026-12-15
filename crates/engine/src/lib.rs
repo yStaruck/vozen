@@ -2,4 +2,5 @@
 pub mod cable;
 pub mod convert;
 pub mod devices;
+pub mod live;
 pub mod ring;
