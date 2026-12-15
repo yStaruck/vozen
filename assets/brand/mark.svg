@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Vozen">
+  <rect width="128" height="128" rx="28" fill="#0F1115"/>
+  <g fill="none" stroke-linecap="round">
+    <circle cx="64" cy="64" r="52" stroke="#22D3EE" stroke-width="2" opacity=".4"/>
+    <circle cx="64" cy="64" r="38" stroke="#22D3EE" stroke-width="3" opacity=".7"/>
+    <circle cx="64" cy="64" r="24" stroke="#2DD4BF" stroke-width="3.5"/>
+  </g>
+  <circle cx="64" cy="64" r="9" fill="#2DD4BF"/>
+</svg>
