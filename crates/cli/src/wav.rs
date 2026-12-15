@@ -25,6 +25,9 @@ fn check(spec: WavSpec) -> Result<()> {
 fn process<R: Read, W: Write + Seek>(mut reader: WavReader<R>, output: W, gain: f32) -> Result<()> {
     let spec = reader.spec();
     check(spec)?;
+    if reader.duration().checked_mul(u32::from(spec.channels)) != Some(reader.len()) {
+        return Err("WAV com quadro incompleto: duração e total de amostras divergem".into());
+    }
     let mut writer = WavWriter::new(
         output,
         WavSpec {
@@ -79,8 +82,20 @@ fn render(args: Vec<String>) -> Result<()> {
     }
     let reader = WavReader::open(input)?;
     check(reader.spec())?;
-    let file = File::create_new(output)?;
-    process(reader, BufWriter::new(file), gain)
+    // Publish only a complete WAV. Never unlink the user-supplied destination.
+    let dest = std::path::Path::new(output);
+    if dest.try_exists()? {
+        return Err("O destino já existe".into());
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos();
+    let temp = dest.with_file_name(format!(".vozen-{}-{stamp}.part", std::process::id()));
+    let file = File::create_new(&temp)?;
+    let result = process(reader, BufWriter::new(file), gain)
+        .and_then(|()| Ok(std::fs::hard_link(&temp, dest)?));
+    std::fs::remove_file(temp)?;
+    result
 }
 
 pub fn run() -> ExitCode {
@@ -97,6 +112,50 @@ pub fn run() -> ExitCode {
 mod tests {
     use super::*;
     use std::io::Cursor;
+    #[test]
+    fn truncated_render_removes_output() {
+        let dir = std::env::temp_dir().join(format!("wav-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let src = dir.join("in.wav");
+        let dst = dir.join("out.wav");
+        let mut writer = WavWriter::create(
+            &src,
+            WavSpec {
+                channels: 1,
+                sample_rate: 48000,
+                bits_per_sample: 16,
+                sample_format: SampleFormat::Int,
+            },
+        )
+        .unwrap();
+        writer.write_sample(1i16).unwrap();
+        writer.finalize().unwrap();
+        let run = || {
+            render(vec![
+                src.display().to_string(),
+                dst.display().to_string(),
+                "--gain".into(),
+                "0".into(),
+            ])
+        };
+        run().unwrap();
+        assert_eq!(WavReader::open(&dst).unwrap().duration(), 1);
+        assert!(run().is_err());
+        assert_eq!(WavReader::open(&dst).unwrap().duration(), 1);
+        std::fs::remove_file(&dst).unwrap();
+        let f = File::options().write(true).open(&src).unwrap();
+        f.set_len(44).unwrap();
+        drop(f);
+        assert!(run().is_err());
+        let clean = !dst.exists();
+        std::fs::write(&dst, b"old").unwrap();
+        assert!(run().is_err());
+        assert_eq!(std::fs::read(&dst).unwrap(), b"old");
+        std::fs::remove_file(src).unwrap();
+        std::fs::remove_file(dst).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+        assert!(clean);
+    }
     #[test]
     fn stereo_to_mono_with_tail() {
         let mut input = Cursor::new(Vec::new());
