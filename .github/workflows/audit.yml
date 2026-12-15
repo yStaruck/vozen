@@ -1,0 +1,51 @@
+name: RustSec audit
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    runs-on: windows-latest
+    outputs:
+      directories: ${{ steps.locks.outputs.directories }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - id: locks
+        shell: pwsh
+        run: |
+          $dirs = @(git ls-files -- 'Cargo.lock' '*/Cargo.lock' | ForEach-Object {
+            if ($_ -eq 'Cargo.lock') { '.' } else { $_ -replace '/Cargo.lock$', '' }
+          })
+          if (!$dirs.Count) { throw 'No tracked Cargo.lock found' }
+          "directories=$(ConvertTo-Json -InputObject $dirs -Compress)" >> $env:GITHUB_OUTPUT
+
+  audit:
+    needs: discover
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      checks: write
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        directory: ${{ fromJSON(needs.discover.outputs.directories) }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
+        with:
+          tool: cargo-audit
+      - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: ${{ matrix.directory }}
