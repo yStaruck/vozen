@@ -154,9 +154,7 @@ pub mod windows {
             .ok_or("Saída inexistente")?;
         let a = mic.default_input_config().map_err(|e| e.to_string())?;
         let b = sink.default_output_config().map_err(|e| e.to_string())?;
-        if a.sample_rate().0 != 48000 || b.sample_rate().0 != 48000 {
-            return Err("Configure ambos em 48 kHz".into());
-        }
+        crate::rate::check(a.sample_rate().0, b.sample_rate().0)?;
         let (tx, rx) = crate::ring::pair(4096);
         let source = Input::new(tx, params, meters.clone());
         let failed = Arc::new(AtomicBool::new(false));
