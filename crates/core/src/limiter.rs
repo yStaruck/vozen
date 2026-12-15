@@ -29,6 +29,12 @@ impl Limiter {
         }
     }
 
+    pub fn set_ceiling_db(&mut self, db: f32) {
+        if db.is_finite() {
+            self.ceiling = db_to_linear(db.clamp(-12.0, -0.1));
+        }
+    }
+
     pub fn process(&mut self, block: &mut [f32]) {
         for sample in block {
             if !sample.is_finite() {
