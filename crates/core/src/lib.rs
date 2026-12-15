@@ -6,6 +6,7 @@
 pub mod biquad;
 pub mod chain;
 pub mod dsp;
+pub mod framer;
 pub mod limiter;
 pub mod meter;
 pub mod meter_bus;
