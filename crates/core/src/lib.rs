@@ -1,4 +1,4 @@
-//! mic-tuner-core: pure DSP building blocks (gain, filters, meters).
+//! vozen-core: pure DSP building blocks (gain, filters, meters).
 //!
 //! No audio devices and no I/O here, so everything is testable on any OS.
 //! The real-time engine (cpal, threads, ring buffers) lives in other crates.
