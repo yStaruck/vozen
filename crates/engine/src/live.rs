@@ -5,7 +5,22 @@ use crate::{
 use std::sync::Arc;
 use vozen_core::{chain::VoiceChain, params::EngineParams};
 
+use std::sync::atomic::{AtomicUsize, Ordering as Order};
+use vozen_core::meter_bus::MeterBus;
+
+#[derive(Default)]
+pub struct Meters {
+    pub input: MeterBus,
+    pub output: MeterBus,
+    xruns: AtomicUsize,
+}
+impl Meters {
+    pub fn xruns(&self) -> usize {
+        self.xruns.load(Order::Relaxed)
+    }
+}
 pub struct Input {
+    meters: Arc<Meters>,
     tx: Capture,
     chain: VoiceChain,
     params: Arc<EngineParams>,
@@ -13,8 +28,9 @@ pub struct Input {
 }
 
 impl Input {
-    pub fn new(tx: Capture, params: Arc<EngineParams>) -> Self {
+    pub fn new(tx: Capture, params: Arc<EngineParams>, meters: Arc<Meters>) -> Self {
         Self {
+            meters,
             tx,
             chain: VoiceChain::new(48000.0, &params),
             params,
@@ -32,22 +48,32 @@ impl Input {
             for (dest, frame) in block.iter_mut().zip(frames.by_ref()) {
                 *dest = mono(frame);
             }
+            self.meters.input.publish(block);
             self.chain.process(block, &self.params);
+            self.meters.output.publish(block);
+            let mut over = false;
             for &x in block.iter() {
-                self.tx.push(x);
+                over |= !self.tx.push(x);
+            }
+            if over {
+                self.meters.xruns.fetch_add(1, Order::Relaxed);
             }
         }
     }
 }
 
-pub fn render<T: Sample>(rx: &mut Playback, data: &mut [T], channels: usize) {
+pub fn render<T: Sample>(rx: &mut Playback, data: &mut [T], channels: usize) -> bool {
     if channels == 0 {
-        return;
+        return false;
     }
+    let mut ready = true;
     rx.begin_block();
     for frame in data.chunks_mut(channels) {
-        frame.fill(T::from_float(rx.sample().unwrap_or_default()));
+        let x = rx.sample();
+        ready &= x.is_some();
+        frame.fill(T::from_float(x.unwrap_or_default()));
     }
+    ready
 }
 
 #[cfg(windows)]
@@ -92,19 +118,29 @@ pub mod windows {
         dev: &Device,
         cfg: &StreamConfig,
         mut rx: Playback,
+        meters: Arc<Meters>,
         failed: Arc<AtomicBool>,
     ) -> Result<Stream, String> {
         let channels = cfg.channels as usize;
         dev.build_output_stream(
             cfg,
-            move |data: &mut [T], _| render(&mut rx, data, channels),
+            move |data: &mut [T], _| {
+                if !render(&mut rx, data, channels) {
+                    meters.xruns.fetch_add(1, Order::Relaxed);
+                }
+            },
             move |_| failed.store(true, Ordering::Relaxed),
             None,
         )
         .map_err(|e| format!("Saída: {e}"))
     }
 
-    pub fn open(input: usize, output: usize, params: Arc<EngineParams>) -> Result<Session, String> {
+    pub fn open(
+        input: usize,
+        output: usize,
+        params: Arc<EngineParams>,
+        meters: Arc<Meters>,
+    ) -> Result<Session, String> {
         let host = cpal::default_host();
         let mic = host
             .input_devices()
@@ -122,7 +158,7 @@ pub mod windows {
             return Err("Configure ambos em 48 kHz".into());
         }
         let (tx, rx) = crate::ring::pair(4096);
-        let source = Input::new(tx, params);
+        let source = Input::new(tx, params, meters.clone());
         let failed = Arc::new(AtomicBool::new(false));
         let input_stream = match a.sample_format() {
             SampleFormat::F32 => capture::<f32>(&mic, &a.config(), source, failed.clone()),
@@ -131,9 +167,9 @@ pub mod windows {
             _ => return Err("Formato de entrada incompatível".into()),
         }?;
         let output_stream = match b.sample_format() {
-            SampleFormat::F32 => playback::<f32>(&sink, &b.config(), rx, failed.clone()),
-            SampleFormat::I16 => playback::<i16>(&sink, &b.config(), rx, failed.clone()),
-            SampleFormat::U16 => playback::<u16>(&sink, &b.config(), rx, failed.clone()),
+            SampleFormat::F32 => playback::<f32>(&sink, &b.config(), rx, meters, failed.clone()),
+            SampleFormat::I16 => playback::<i16>(&sink, &b.config(), rx, meters, failed.clone()),
+            SampleFormat::U16 => playback::<u16>(&sink, &b.config(), rx, meters, failed.clone()),
             _ => return Err("Formato de saída incompatível".into()),
         }?;
         input_stream.play().map_err(|e| e.to_string())?;
@@ -153,7 +189,7 @@ mod tests {
         let (tx, mut rx) = crate::ring::pair(2048);
         let p = Arc::new(EngineParams::new());
         p.set_gain_db(6.0);
-        let mut input = Input::new(tx, p);
+        let mut input = Input::new(tx, p, Arc::default());
         input.feed(&[0.25; 1024], 1);
         let mut out = [0.0f32; 600];
         render(&mut rx, &mut out, 1);
@@ -163,12 +199,17 @@ mod tests {
     #[test]
     fn fake_duplex() {
         let (tx, mut rx) = crate::ring::pair(16);
-        let mut input = Input::new(tx, Arc::new(EngineParams::new()));
+        let meters = Arc::<Meters>::default();
+        let mut input = Input::new(tx, Arc::new(EngineParams::new()), meters.clone());
         let mut block = [1i16; 8];
         render(&mut rx, &mut block, 2);
         assert_eq!(block, [0; 8]);
         input.feed(&[0.25; 16], 2);
         render(&mut rx, &mut block, 2);
         assert_eq!(block, [8192; 8]);
+        assert!((meters.input.take().peak_db + 12.04).abs() < 0.1);
+        assert!((meters.output.take().peak_db + 12.04).abs() < 0.1);
+        input.feed(&[0.0; 64], 1);
+        assert_eq!(meters.xruns(), 1);
     }
 }
