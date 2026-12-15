@@ -76,6 +76,19 @@ pub fn render<T: Sample>(rx: &mut Playback, data: &mut [T], channels: usize) -> 
     ready
 }
 
+#[cfg(any(windows, test))]
+#[derive(Default)]
+struct Prefill(bool);
+#[cfg(any(windows, test))]
+impl Prefill {
+    fn observe(&mut self, ready: bool, meters: &Meters) {
+        if ready {
+            self.0 = true;
+        } else if self.0 {
+            meters.xruns.fetch_add(1, Order::Relaxed);
+        }
+    }
+}
 #[cfg(windows)]
 pub mod windows {
     use super::*;
@@ -122,12 +135,11 @@ pub mod windows {
         failed: Arc<AtomicBool>,
     ) -> Result<Stream, String> {
         let channels = cfg.channels as usize;
+        let mut prefill = Prefill::default();
         dev.build_output_stream(
             cfg,
             move |data: &mut [T], _| {
-                if !render(&mut rx, data, channels) {
-                    meters.xruns.fetch_add(1, Order::Relaxed);
-                }
+                prefill.observe(render(&mut rx, data, channels), &meters);
             },
             move |_| failed.store(true, Ordering::Relaxed),
             None,
@@ -142,6 +154,7 @@ pub mod windows {
         meters: Arc<Meters>,
     ) -> Result<Session, String> {
         let host = cpal::default_host();
+        let listed = crate::devices::list()?;
         let mic = host
             .input_devices()
             .map_err(|e| e.to_string())?
@@ -152,6 +165,8 @@ pub mod windows {
             .map_err(|e| e.to_string())?
             .nth(output)
             .ok_or("Saída inexistente")?;
+        crate::devices::verify(listed.inputs.get(input), mic.name().ok())?;
+        crate::devices::verify(listed.outputs.get(output), sink.name().ok())?;
         let a = mic.default_input_config().map_err(|e| e.to_string())?;
         let b = sink.default_output_config().map_err(|e| e.to_string())?;
         crate::rate::check(a.sample_rate().0, b.sample_rate().0)?;
@@ -194,6 +209,17 @@ mod tests {
         assert!(out.iter().all(|s| (*s - 0.4988156).abs() < 0.00001));
     }
 
+    #[test]
+    fn count_only_after_first_ready_block() {
+        let m = Meters::default();
+        let mut start = Prefill::default();
+        for ready in [false, false, true] {
+            start.observe(ready, &m);
+        }
+        assert_eq!(m.xruns(), 0);
+        start.observe(false, &m);
+        assert_eq!(m.xruns(), 1);
+    }
     #[test]
     fn fake_duplex() {
         let (tx, mut rx) = crate::ring::pair(16);
