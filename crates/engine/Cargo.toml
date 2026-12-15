@@ -8,3 +8,6 @@ publish.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 cpal = "0.16"
+
+[dependencies]
+rtrb = "0.3"
