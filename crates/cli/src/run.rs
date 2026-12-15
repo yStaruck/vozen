@@ -60,17 +60,35 @@ fn start(_: Options) -> Result<(), String> {
 fn start(opts: Options) -> Result<(), String> {
     let params = std::sync::Arc::new(vozen_core::params::EngineParams::new());
     params.set_gain_db(opts.gain);
-    let session = vozen_engine::live::windows::open(opts.input, opts.output, params.clone())?;
+    let meters = std::sync::Arc::<vozen_engine::live::Meters>::default();
+    let session =
+        vozen_engine::live::windows::open(opts.input, opts.output, params.clone(), meters.clone())?;
     eprintln!("Áudio ativo. Ctrl+C para parar.");
     while !session.failed() {
+        eprint!(
+            "\rIN [{}] OUT [{}] xruns {:8}",
+            bar(meters.input.take().peak_db),
+            bar(meters.output.take().peak_db),
+            meters.xruns()
+        );
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     Err("Fluxo de áudio interrompido".into())
 }
 
+#[cfg(any(windows, test))]
+fn bar(db: f32) -> String {
+    let n = ((db + 60.0) / 3.0).round().clamp(0.0, 20.0) as usize;
+    format!("{:<20} {:>6.1} dBFS", "#".repeat(n), db)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn meter_range() {
+        assert!(bar(0.0).starts_with(&"#".repeat(20)));
+        assert!(!bar(-90.0).contains('#'));
+    }
     #[test]
     fn indices_required() {
         assert!(parse(
