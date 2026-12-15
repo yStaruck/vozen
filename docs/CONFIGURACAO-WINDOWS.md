@@ -1,0 +1,28 @@
+# Vozen no Windows
+
+Use o terminal na raiz do projeto. Com Rust estável e as ferramentas C++ do Visual Studio, rode `cargo build --release --locked --bin vozen`. Os exemplos abaixo usam PowerShell.
+
+## Primeiro teste sem microfone
+
+```powershell
+.\target\release\vozen.exe render entrada.wav saida.wav --gain 0
+```
+
+Escolha uma gravação de teste WAV a 48 kHz, PCM16 ou float32. A saída é mono PCM16 e precisa de um nome novo. Compare os arquivos em volume baixo. O render não mede a latência do áudio ao vivo.
+
+## Seleção de dispositivos
+
+1. Em Som no Windows, confira nas propriedades de cada dispositivo o formato padrão de 48000 Hz. Se a taxa não estiver disponível, escolha outro dispositivo.
+2. Execute `.\target\release\vozen.exe devices`. Os índices de entrada e saída começam em zero e são independentes. Confira de novo após reconectar dispositivos.
+3. Use fones de ouvido ou um cabo virtual já disponível. Evite caixas próximas ao microfone. Com VB-Cable, a saída do Vozen é **CABLE Input**. No aplicativo de chamada selecione **CABLE Output** como microfone. O Vozen não instala nem distribui o cabo.
+4. Escolha os índices corretos antes de iniciar. O exemplo usa a entrada 0 e a saída 1.
+
+```powershell
+.\target\release\vozen.exe run --input 0 --output 1 --gain 0
+```
+
+## Durante a execução
+
+Digite um comando e pressione Enter. Use `g 6` para ajustar o ganho (−20 a +40 dB), `b` para alternar bypass com teto de segurança e `q` para fechar. IN e OUT mostram picos em dBFS antes e depois da cadeia, atualizados a cada 50 ms.
+
+O contador de xruns inclui blocos sem dados durante o enchimento inicial. Se continuar subindo, verifique a taxa e a carga do sistema. Se a entrada estiver muda, confira a permissão de microfone para apps de desktop e os índices. Se houver eco, desative monitoração duplicada. A validação física e a medição de latência ainda estão pendentes.
