@@ -1,0 +1,10 @@
+[package]
+name = "vozen-engine"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+cpal = "0.16"

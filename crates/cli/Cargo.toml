@@ -12,4 +12,5 @@ name = "vozen"
 path = "src/main.rs"
 
 [dependencies]
+vozen-engine = { path = "../engine" }
 vozen-core = { path = "../core" }
