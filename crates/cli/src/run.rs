@@ -4,14 +4,25 @@ use std::process::ExitCode;
 struct Options {
     input: usize,
     output: usize,
+    gain: f32,
 }
 
 fn parse(args: impl Iterator<Item = String>) -> Result<Options, &'static str> {
     let mut args = args;
+    let mut gain = None;
     let (mut input, mut output) = (None, None);
     while let Some(flag) = args.next() {
         let value = args.next().ok_or("Falta valor")?;
         match flag.as_str() {
+            "--gain" if gain.is_none() => {
+                gain = Some(
+                    value
+                        .parse::<f32>()
+                        .ok()
+                        .filter(|v| (-20.0..=40.0).contains(v))
+                        .ok_or("Ganho esperado entre -20 e 40 dB")?,
+                )
+            }
             "--input" if input.is_none() => {
                 input = Some(value.parse().map_err(|_| "Entrada inválida")?)
             }
@@ -22,6 +33,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, &'static str> {
         }
     }
     Ok(Options {
+        gain: gain.unwrap_or_default(),
         input: input.ok_or("Informe --input")?,
         output: output.ok_or("Informe --output")?,
     })
@@ -46,7 +58,9 @@ fn start(_: Options) -> Result<(), String> {
 
 #[cfg(windows)]
 fn start(opts: Options) -> Result<(), String> {
-    let session = vozen_engine::live::windows::open(opts.input, opts.output)?;
+    let params = std::sync::Arc::new(vozen_core::params::EngineParams::new());
+    params.set_gain_db(opts.gain);
+    let session = vozen_engine::live::windows::open(opts.input, opts.output, params.clone())?;
     eprintln!("Áudio ativo. Ctrl+C para parar.");
     while !session.failed() {
         std::thread::sleep(std::time::Duration::from_millis(50));
@@ -59,6 +73,12 @@ mod tests {
     use super::*;
     #[test]
     fn indices_required() {
+        assert!(parse(
+            ["--input", "0", "--output", "1", "--gain", "NaN"]
+                .into_iter()
+                .map(String::from)
+        )
+        .is_err());
         assert!(parse(
             ["--output", "0", "--input", "1"]
                 .into_iter()
