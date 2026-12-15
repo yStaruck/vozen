@@ -21,7 +21,7 @@ Antes de commitar: `cargo fmt --check && cargo clippy --workspace -- -D warnings
 ## Fila
 
 ### M1: Passthrough + ganho + medidores
-12. **Limitador** [M1.06]: seno +12 dB não passa do teto.
+12. ✅ **Limitador** [M1.06]: seno +12 dB não passa do teto.
 13. **VoiceChain v1** [M1.07]: Ganho → Limitador; `set_target_db` só quando mudar.
 14. **Teste de zero alocação** [M1.08]: `tests/no_alloc.rs` com alocador contador.
 15. **Listar dispositivos** [M1.09]: entra o `cpal`; `vozen devices`.
