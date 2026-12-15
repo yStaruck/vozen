@@ -8,6 +8,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 - Renomeado para Vozen. O executável agora se chama `vozen`.
 
 ### Adicionado
+- M2.01 · Framer isolado com atraso de 480 amostras. Testado com blocos sintéticos. Ainda sem RNNoise ou integração ao callback.
 - Documentação de arquitetura (pipeline em Mermaid), DSP e stack.
 - Presets de exemplo: `voz-clara`, `podcast`, `jogo-noturno`.
 - Esqueleto Rust com ganho, noise gate e medidor de pico/RMS, com testes.

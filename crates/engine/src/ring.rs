@@ -35,7 +35,14 @@ impl Capture {
 impl Playback {
     /// Call once per render block. Correct at most 1000 ppm in either direction.
     pub fn begin_block(&mut self) {
-        let level = self.rx.slots();
+        let mut level = self.rx.slots();
+        if level >= 2 * self.target {
+            for _ in self.target..level {
+                let _ = self.rx.pop();
+            }
+            self.pair = None;
+            level = self.target;
+        }
         if self.pair.is_none() && level >= self.target {
             self.pair = self.rx.pop().ok().zip(self.rx.pop().ok());
             self.phase = 0.0;
@@ -90,6 +97,16 @@ mod tests {
         }
     }
 
+    #[test]
+    fn drops_stale_samples() {
+        let (mut tx, mut rx) = pair(16);
+        for i in 0..16 {
+            assert!(tx.push(i as f32));
+        }
+        assert!(!tx.push(42.));
+        rx.begin_block();
+        assert_eq!(rx.sample(), Some(8.));
+    }
     #[test]
     fn bounded_and_reprime() {
         let (mut tx, mut rx) = pair(8);
