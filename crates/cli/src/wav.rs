@@ -5,7 +5,11 @@ use std::{
     io::{BufWriter, Read, Seek, Write},
     process::ExitCode,
 };
-use vozen_core::{chain::VoiceChain, params::EngineParams};
+use vozen_core::{
+    chain::VoiceChain,
+    framer::{Framer, FRAME},
+    params::EngineParams,
+};
 use vozen_engine::convert::Sample;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -39,8 +43,10 @@ fn process<R: Read, W: Write + Seek>(mut reader: WavReader<R>, output: W, gain: 
     )?;
     let params = EngineParams::new();
     params.set_gain_db(gain);
+    let mut framer = Framer::default();
     let mut chain = VoiceChain::new(48000.0, &params);
     let mut block = [0f32; 512];
+    let mut to_skip = FRAME;
     let mut left = reader.duration() as usize;
     while left > 0 {
         let size = left.min(block.len());
@@ -62,11 +68,22 @@ fn process<R: Read, W: Write + Seek>(mut reader: WavReader<R>, output: W, gain: 
             }
             *dest = sum / spec.channels as f32;
         }
+        framer.process(&mut block[..size], |_| {});
         chain.process(&mut block[..size], &params);
-        for x in &block[..size] {
+        let skip = to_skip.min(size);
+        to_skip -= skip;
+        for x in &block[skip..size] {
             writer.write_sample(i16::from_float(*x))?;
         }
         left -= size;
+    }
+    // Drain the fixed FRAME-sample delay so output preserves the exact input duration.
+    let mut tail = [0f32; FRAME];
+    framer.process(&mut tail, |_| {});
+    chain.process(&mut tail, &params);
+    let skip = to_skip.min(FRAME);
+    for x in &tail[skip..FRAME] {
+        writer.write_sample(i16::from_float(*x))?;
     }
     writer.finalize()?;
     Ok(())
@@ -179,5 +196,35 @@ mod tests {
         assert_eq!(reader.spec().channels, 1);
         assert_eq!(reader.duration(), 513);
         assert!(reader.into_samples::<i16>().all(|x| x.unwrap() == 8173));
+    }
+    #[test]
+    fn offline_render_preserves_duration_and_impulse_alignment() {
+        for len in [17usize, 1000] {
+            let mut input = Cursor::new(Vec::new());
+            let spec = WavSpec {
+                channels: 1,
+                sample_rate: 48000,
+                bits_per_sample: 16,
+                sample_format: SampleFormat::Int,
+            };
+            let mut w = WavWriter::new(&mut input, spec).unwrap();
+            for i in 0..len {
+                w.write_sample(if i == 0 { 16384i16 } else { 0i16 })
+                    .unwrap();
+            }
+            w.finalize().unwrap();
+            input.set_position(0);
+            let mut output = Cursor::new(Vec::new());
+            process(WavReader::new(input).unwrap(), &mut output, 0.0).unwrap();
+            output.set_position(0);
+            let reader = WavReader::new(output).unwrap();
+            assert_eq!(reader.duration() as usize, len);
+            let samples: Vec<i16> = reader
+                .into_samples()
+                .map(std::result::Result::unwrap)
+                .collect();
+            assert_eq!(samples[0], 16384);
+            assert!(samples[1..].iter().all(|&s| s == 0));
+        }
     }
 }

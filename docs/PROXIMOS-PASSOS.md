@@ -38,7 +38,7 @@ Antes de commitar: `cargo fmt --check && cargo clippy --workspace -- -D warnings
 26. **Fechar o M1** [M1.20]: medir latência, CHANGELOG, tag `v0.1.0`.
 
 ### M2: Supressão de ruído
-27. ✅ **Framer 480** [M2.01]: atraso exato de 480 com blocos de 1/100/480/1000.
+27. ✅ **Framer 480** [M2.01]: atraso exato de 480 com blocos de 1/100/480/1000; integrado ao render WAV offline (duração/alinhamento preservados, 269,5x tempo real em release) e à captura ao vivo (identidade, zero alocação, bypass sem salto).
 28. **Denoiser** [M2.02]: `nnnoiseless`; ruído branco cai ≥ 10 dB.
 29. **Intensidade alinhada** [M2.03]: intensidade 0 = entrada atrasada.
 30. **Atraso interno do RNNoise** [M2.04]: medir e documentar.
