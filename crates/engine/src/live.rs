@@ -3,7 +3,7 @@ use crate::{
     ring::{Capture, Playback},
 };
 use std::sync::Arc;
-use vozen_core::{chain::VoiceChain, params::EngineParams};
+use vozen_core::{chain::VoiceChain, framer::Framer, params::EngineParams};
 
 use std::sync::atomic::{AtomicUsize, Ordering as Order};
 use vozen_core::meter_bus::MeterBus;
@@ -22,6 +22,7 @@ impl Meters {
 pub struct Input {
     meters: Arc<Meters>,
     tx: Capture,
+    framer: Framer,
     chain: VoiceChain,
     params: Arc<EngineParams>,
     scratch: [f32; 512],
@@ -32,6 +33,7 @@ impl Input {
         Self {
             meters,
             tx,
+            framer: Framer::default(),
             chain: VoiceChain::new(48000.0, &params),
             params,
             scratch: [0.0; 512],
@@ -49,6 +51,7 @@ impl Input {
                 *dest = mono(frame);
             }
             self.meters.input.publish(block);
+            self.framer.process(block, |_| {});
             self.chain.process(block, &self.params);
             self.meters.output.publish(block);
             let mut over = false;
@@ -197,6 +200,8 @@ pub mod windows {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vozen_core::framer::FRAME;
+
     #[test]
     fn gain_across_large_callback() {
         let (tx, mut rx) = crate::ring::pair(2048);
@@ -204,9 +209,59 @@ mod tests {
         p.set_gain_db(6.0);
         let mut input = Input::new(tx, p, Arc::default());
         input.feed(&[0.25; 1024], 1);
-        let mut out = [0.0f32; 600];
+        let mut out = [0.0f32; 1023];
         render(&mut rx, &mut out, 1);
-        assert!(out.iter().all(|s| (*s - 0.4988156).abs() < 0.00001));
+        assert!(out[..FRAME].iter().all(|&s| s == 0.0));
+        assert!(out[FRAME..]
+            .iter()
+            .all(|s| (*s - 0.4988156).abs() < 0.00001));
+    }
+
+    #[test]
+    fn impulse_delay_is_exact_across_irregular_blocks() {
+        let mut signal = vec![0.0f32; 2441];
+        signal[0] = 0.5;
+        // Choose capacity = 2 * signal.len() so target equals the fed count (servo step == 1.0).
+        let (tx, mut rx) = crate::ring::pair(signal.len() * 2);
+        let p = Arc::new(EngineParams::new());
+        let mut input = Input::new(tx, p, Arc::default());
+        input.feed::<f32>(&[], 1);
+        input.feed(&[1.0f32], 0);
+        let mut offset = 0;
+        for size in [1, 479, 480, 481, 1000] {
+            input.feed(&signal[offset..offset + size], 1);
+            offset += size;
+        }
+        assert_eq!(offset, signal.len());
+        let mut out = vec![0.0f32; signal.len() - 1];
+        render(&mut rx, &mut out, 1);
+        assert_eq!(out[FRAME - 1], 0.0);
+        assert!((out[FRAME] - 0.5).abs() < 1e-6);
+        assert_eq!(out[FRAME + 1], 0.0);
+    }
+
+    #[test]
+    fn bypass_preserves_delay_and_new_stream_has_no_residual_state() {
+        let p = Arc::new(EngineParams::new());
+        let len = FRAME + 16;
+        let (tx_a, mut rx_a) = crate::ring::pair(len * 2);
+        let mut a = Input::new(tx_a, p.clone(), Arc::default());
+        let mut pulse = vec![0.0f32; len];
+        pulse[0] = 0.5;
+        p.set_bypass(true);
+        a.feed(&pulse, 1);
+        let mut out_a = vec![0.0f32; len - 1];
+        render(&mut rx_a, &mut out_a, 1);
+        assert!(out_a[..FRAME].iter().all(|&s| s == 0.0));
+        assert!((out_a[FRAME] - 0.5).abs() < 1e-6);
+
+        // Second stream instance must start clean with zero residual samples.
+        let (tx_b, mut rx_b) = crate::ring::pair(len * 2);
+        let mut b = Input::new(tx_b, p, Arc::default());
+        b.feed(&vec![0.0f32; len], 1);
+        let mut out_b = vec![0.0f32; len - 1];
+        render(&mut rx_b, &mut out_b, 1);
+        assert!(out_b.iter().all(|&s| s == 0.0));
     }
 
     #[test]
@@ -222,18 +277,28 @@ mod tests {
     }
     #[test]
     fn fake_duplex() {
-        let (tx, mut rx) = crate::ring::pair(16);
+        let frames = FRAME + 8;
+        let (tx, mut rx) = crate::ring::pair(frames * 2);
         let meters = Arc::<Meters>::default();
         let mut input = Input::new(tx, Arc::new(EngineParams::new()), meters.clone());
         let mut block = [1i16; 8];
         render(&mut rx, &mut block, 2);
         assert_eq!(block, [0; 8]);
-        input.feed(&[0.25; 16], 2);
-        render(&mut rx, &mut block, 2);
-        assert_eq!(block, [8192; 8]);
+        // Warm up the 480-sample framer delay with a constant stereo signal.
+        input.feed(&[0.25f32; FRAME * 2], 2);
+        assert!((meters.input.take().peak_db + 12.04).abs() < 0.1);
+        assert!(meters.output.take().peak_db <= -90.0);
+
+        input.feed(&[0.25f32; 16], 2);
+        let mut drain = vec![0i16; FRAME * 2];
+        render(&mut rx, &mut drain, 2);
+        assert!(drain.iter().all(|&s| s == 0));
         assert!((meters.input.take().peak_db + 12.04).abs() < 0.1);
         assert!((meters.output.take().peak_db + 12.04).abs() < 0.1);
-        input.feed(&[0.0; 64], 1);
+
+        render(&mut rx, &mut block, 2);
+        assert_eq!(block, [8192; 8]);
+        input.feed(&[0.0; 1024], 1);
         assert_eq!(meters.xruns(), 1);
     }
 }
