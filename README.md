@@ -7,7 +7,7 @@
 
 **Vozen** é um processador de microfone para Windows, em Rust: tira o ruído de fundo, ajusta o volume sem estalos, segura os picos antes que a voz distorça e entrega o resultado a outros apps pelo VB-Cable.
 
-Um estúdio de voz ao vivo para jogos e reuniões.
+<img src="docs/img/estudio.webp" alt="Janela do Vozen: predefinições à esquerda, o que o microfone ouve e o que os outros ouvem no centro, foco na voz à direita" width="100%">
 
 - **Predefinições:** Só limpar, Reunião, Jogo, Podcast e efeitos (grave, aguda, robô, rádio, caverna, monstro, sussurro).
 - **Foco na minha voz:** baixa quem está conversando mais longe do microfone, com calibração de 5 segundos.
@@ -50,6 +50,8 @@ Teste longo com microfone físico e VB-Cable, instalador, bandeja e instância �
 ## Verificar e recriar a arte
 
 `cargo test --workspace --locked` roda os testes. A arte sai de `tools/arte.py` (Python 3.12, `pip install fonttools brotli`): o script cria uma voz sintética, passa por `vozen render --gain 12` e desenha o resultado. As fontes Inter e Barlow Condensed (OFL) ficam em `docs/arte/fontes` e viram contorno no SVG.
+
+Par do Vozen para a imagem: [Cam-men](https://github.com/yStaruck/cam-men), estúdio de webcam.
 
 [Roadmap](ROADMAP.md) · [Próximos passos](docs/PROXIMOS-PASSOS.md) · [Histórico](CHANGELOG.md)
 
