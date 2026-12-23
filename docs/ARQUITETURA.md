@@ -5,15 +5,16 @@
 ```mermaid
 flowchart LR
     MIC[Microfone] --> CAP[Captura WASAPI<br/>cpal]
-    CAP --> RB1[(Ring buffer<br/>sem locks)]
-    RB1 --> G[Ganho]
-    G --> NS[RNNoise<br/>nnnoiseless]
+    CAP --> SR[Conversão<br/>para 48 kHz]
+    SR --> NS[RNNoise<br/>nnnoiseless]
     NS --> NG[Noise gate]
-    NG --> EQ[Equalizador<br/>biquads]
+    NG --> G[Ganho]
+    G --> EQ[Equalizador<br/>biquads]
     EQ --> C[Compressor]
     C --> L[Limitador]
-    L --> OUT[Saída WASAPI<br/>dispositivo virtual]
-    G -.-> M[Medidor<br/>pico / RMS]
+    L --> RB1[(Ring buffer<br/>sem locks)]
+    RB1 --> OUT[Saída WASAPI<br/>dispositivo virtual]
+    SR -.-> M[Medidor<br/>pico / RMS]
     L -.-> M
     M -.->|atomics| UI[Interface Tauri]
     P[(Presets JSON)] -.-> UI
@@ -50,7 +51,7 @@ O `cpal` usa só o modo **compartilhado** do WASAPI (modo exclusivo exigiria o c
 
 - Entrada: microfone escolhido pelo usuário (WASAPI).
 - Saída: dispositivo virtual (VB-Cable, por exemplo). O app **não** instala drivers; documenta como configurar.
-- Reamostragem: forçar 48 kHz quando possível; reamostrar com algoritmo simples se o dispositivo não suportar.
+- Reamostragem: a cadeia roda sempre em 48 kHz. `resample.rs` converte outras taxas nos dois lados com um filtro polifásico (atraso abaixo de 1 ms, resíduo abaixo de -70 dB no teste).
 
 ## Consumo
 
@@ -66,11 +67,11 @@ crates/
 ├── core/                  # vozen-core: DSP puro, sem I/O (testável em qualquer SO)
 │   └── src/
 │       ├── lib.rs
-│       ├── dsp.rs         # ganho, GainSmoother, NoiseGate
+│       ├── dsp.rs         # ganho, GainSmoother
 │       ├── biquad.rs      # filtros (passa-altas; depois EQ)
 │       └── meter.rs       # pico e RMS
 └── cli/                   # vozen-cli: linha de comando
     └── src/main.rs
 ```
 
-Planejado: `crates/engine` (cpal, threads, ring buffers) no M1 e `app/` (Tauri) no M3. Veja `docs/PLANO-V1.md`.
+`crates/engine` tem o áudio real (cpal, ring buffer, taxas) e `app/` a janela Tauri, em um workspace próprio. Veja `docs/PLANO-V1.md`.

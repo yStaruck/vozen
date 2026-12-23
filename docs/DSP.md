@@ -18,6 +18,8 @@ Um "portão" que fecha quando o som está baixo demais (você não está falando
 
 - **Limiar (threshold)**: nível em dB abaixo do qual o portão fecha.
 - **Ataque**: quanto tempo leva para abrir (curto, ~5 ms, para não cortar o começo das palavras).
+- **Olhar à frente**: a voz detectada no quadro seguinte (10 ms) já abre o portão.
+- **Hold**: tempo aberto depois da última voz (150 ms), para não fechar entre sílabas.
 - **Liberação (release)**: quanto tempo leva para fechar (~100-200 ms, para não picotar o fim).
 - **Histerese**: abre num limiar e fecha um pouco abaixo, evitando abrir/fechar sem parar.
 
@@ -62,10 +64,10 @@ Um compressor extremo (razão infinita) como rede de segurança: nada passa de u
 ## Ordem recomendada
 
 ```
-Ganho -> RNNoise -> Gate -> EQ -> Compressor -> Limitador
+RNNoise -> Gate -> Ganho -> EQ -> Compressor -> Limitador
 ```
 
-Ganho primeiro para alimentar bem as etapas seguintes; limitador por último para proteger a saída.
+O ganho vem depois do gate para que mudar o volume não mude o limiar; limitador por último para proteger a saída.
 
 ## Para saber mais
 

@@ -5,9 +5,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 ## [Não lançado]
 
 ### Alterado
+- Fila ao vivo de 20 ms (antes 43 ms). Ela cresce 5 ms a cada falha e volta depois de um tempo sem falhas.
+- Os threads de áudio pedem prioridade "Pro Audio" ao Windows.
 - Renomeado para Vozen. O executável agora se chama `vozen`.
 
 ### Adicionado
+- Janela mínima em Tauri 2 (`app/`): dispositivos, ligar e desligar, redução de ruído, ganho, gate, comparação e medidores, com aviso quando falta o VB-Cable.
+- Redução de ruído com RNNoise, de 0 a 100, ao vivo e no `render`.
+- M2.05 · Detecção de voz no medidor.
+- M2.06 · Gate por quadro com histerese, hold de 150 ms e leitura do quadro seguinte. Substitui o gate antigo, que decidia amostra a amostra.
+- Conversão de taxa para dispositivos fora de 48 kHz, na entrada e na saída.
 - M2.01 · Framer isolado com atraso de 480 amostras. Testado com blocos sintéticos. Ainda sem RNNoise ou integração ao callback.
 - Documentação de arquitetura (pipeline em Mermaid), DSP e stack.
 - Presets de exemplo: `voz-clara`, `podcast`, `jogo-noturno`.
