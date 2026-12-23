@@ -1,20 +1,31 @@
-pub fn check(input: u32, output: u32) -> Result<(), String> {
-    if input == 48000 && output == 48000 {
-        return Ok(());
+//! The voice path always runs at 48 kHz. Devices at other rates are converted on both sides.
+use vozen_core::resample::Resampler;
+
+pub const RATE: u32 = 48000;
+
+/// Converter between two rates, or `None` when they are already equal.
+pub fn converter(from: u32, to: u32) -> Result<Option<Resampler>, String> {
+    if from == to {
+        return Ok(None);
     }
-    Err(format!("Configure entrada e saída em 48 kHz (48000 Hz) no Windows. Entrada atual: {input} Hz. Saída atual: {output} Hz."))
+    Resampler::new(from, to).map(Some).ok_or_else(|| {
+        let device = if from == RATE { to } else { from };
+        format!("Taxa de {device} Hz não suportada. Escolha 44100 ou 48000 Hz nas propriedades do dispositivo no Windows.")
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn both_sides_must_match_48khz() {
-        assert!(check(48000, 48000).is_ok());
-        for (a, b) in [(44100, 48000), (48000, 96000), (44100, 44100)] {
-            let msg = check(a, b).unwrap_err();
-            assert!(msg.contains(&format!("Entrada atual: {a} Hz")));
-            assert!(msg.contains(&format!("Saída atual: {b} Hz")));
+    fn common_rates_convert_and_odd_ones_explain() {
+        assert!(converter(RATE, RATE).unwrap().is_none());
+        for rate in [8000, 16000, 22050, 32000, 44100, 88200, 96000, 192000] {
+            assert!(converter(rate, RATE).unwrap().is_some());
+            assert!(converter(RATE, rate).unwrap().is_some());
+        }
+        for (a, b) in [(44101, RATE), (RATE, 44101)] {
+            assert!(converter(a, b).err().unwrap().contains("44101 Hz"));
         }
     }
 }
