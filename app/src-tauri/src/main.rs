@@ -7,6 +7,7 @@ use std::sync::{
     mpsc::{channel, sync_channel, Sender},
     Arc, Mutex, PoisonError,
 };
+use std::time::Duration;
 use tauri::State;
 use vozen_core::{effects::Effect, params::EngineParams};
 use vozen_engine::{
@@ -67,6 +68,7 @@ struct Levels {
     voice: f32,
     gaps: usize,
     alive: bool,
+    monitor_failed: bool,
     focus_db: f32,
     effect_ms: f32,
     calibration_left: u32,
@@ -117,29 +119,33 @@ fn start(
     output: Choice,
     monitor: Option<Choice>,
 ) -> Result<(), String> {
-    let mut running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
-    *running = None;
-    let list = devices::list()?;
-    let same = |names: &[String], c: &Choice| names.get(c.index) == Some(&c.name);
-    let phones = monitor.as_ref();
-    if !same(&list.inputs, &input)
-        || !same(&list.outputs, &output)
-        || phones.is_some_and(|m| !same(&list.outputs, m))
-    {
-        return Err("A lista de dispositivos mudou. Escolha de novo.".into());
-    }
     let meters = Arc::<Meters>::default();
     let alive = Arc::new(());
     let (stop, stopped) = channel::<()>();
-    let (tell, opened) = sync_channel(1);
+    let (tell, opened) = sync_channel(0);
     let (params, seen, guard) = (app.params.clone(), meters.clone(), alive.clone());
-    let monitor = monitor.map(|m| m.index);
+    // Publish the stop handle before waiting, so stop can cancel an opening.
+    *app.running.lock().unwrap_or_else(PoisonError::into_inner) = Some(Running {
+        meters,
+        _stop: stop,
+        alive: alive.clone(),
+    });
     std::thread::spawn(move || {
         // The streams stay on this thread from opening to closing.
-        match open(input.index, output.index, monitor, params, seen) {
+        match open(
+            (input.index, &input.name),
+            (output.index, &output.name),
+            monitor.as_ref().map(|m| (m.index, &m.name)),
+            params,
+            seen,
+            || stopped.try_recv() != Err(std::sync::mpsc::TryRecvError::Empty),
+        ) {
             Ok(session) => {
-                let _ = tell.send(Ok(()));
-                let tick = std::time::Duration::from_millis(100);
+                // A late session is dropped immediately if the caller timed out.
+                if tell.send(Ok(())).is_err() {
+                    return;
+                }
+                let tick = Duration::from_millis(100);
                 while !session.failed()
                     && stopped.recv_timeout(tick) == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
                 {
@@ -151,15 +157,29 @@ fn start(
         }
         drop(guard);
     });
-    opened
-        .recv()
-        .map_err(|_| "O motor de áudio não respondeu.")??;
-    *running = Some(Running {
-        meters,
-        _stop: stop,
-        alive,
-    });
-    Ok(())
+    finish_open(&app, &alive, opened, Duration::from_secs(10))
+}
+
+fn finish_open(
+    app: &App,
+    alive: &Arc<()>,
+    opened: std::sync::mpsc::Receiver<Result<(), String>>,
+    timeout: Duration,
+) -> Result<(), String> {
+    let result = opened
+        .recv_timeout(timeout)
+        .unwrap_or_else(|_| Err("O motor de áudio não respondeu. Tente de novo.".into()));
+    let mut running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
+    if !running
+        .as_ref()
+        .is_some_and(|r| Arc::ptr_eq(&r.alive, alive))
+    {
+        return Err("Abertura cancelada.".into());
+    }
+    if result.is_err() {
+        *running = None;
+    }
+    result
 }
 
 /// Opens the Windows sound page, a fixed address.
@@ -186,6 +206,10 @@ fn levels(app: State<App>) -> Option<Levels> {
         output: r.meters.output.take().peak_db,
         voice: r.meters.take_voice(),
         gaps: r.meters.xruns(),
+        monitor_failed: r
+            .meters
+            .monitor_failed
+            .load(std::sync::atomic::Ordering::Relaxed),
         alive: Arc::strong_count(&r.alive) > 1,
         focus_db: app.params.focus_db(),
         effect_ms: app.params.effect_delay() / 48.0,
@@ -193,6 +217,37 @@ fn levels(app: State<App>) -> Option<Levels> {
         calibration_ok: app.params.calibration().1,
         voice_ref: app.params.voice_ref(),
     })
+}
+
+#[test]
+fn timeout_rejects_late_open_and_preserves_replacement() {
+    let app = App::default();
+    let alive = Arc::new(());
+    let install = |id| {
+        let (stop, stopped) = channel();
+        *app.running.lock().unwrap() = Some(Running {
+            meters: Arc::default(),
+            _stop: stop,
+            alive: id,
+        });
+        stopped
+    };
+    let stopped = install(alive.clone());
+    let (tell, opened) = sync_channel(0);
+    assert!(finish_open(&app, &alive, opened, Duration::ZERO).is_err());
+    assert!(tell.send(Ok(())).is_err());
+    assert_eq!(
+        stopped.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Disconnected)
+    );
+    let current = install(Arc::new(()));
+    let (tell, opened) = channel();
+    tell.send(Ok(())).unwrap();
+    assert!(finish_open(&app, &alive, opened, Duration::ZERO).is_err());
+    assert_eq!(
+        current.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Empty)
+    );
 }
 
 fn main() {

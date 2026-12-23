@@ -5,7 +5,7 @@ use crate::{
 use std::sync::Arc;
 use vozen_core::{params::EngineParams, pipeline::Pipeline, resample::Resampler};
 
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering as Order};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering as Order};
 use vozen_core::meter_bus::MeterBus;
 
 #[derive(Default)]
@@ -13,6 +13,7 @@ pub struct Meters {
     pub input: MeterBus,
     pub output: MeterBus,
     xruns: AtomicUsize,
+    pub monitor_failed: Arc<AtomicBool>,
     /// Bits of a non-negative `f32`, which sort like the values.
     voice: AtomicU32,
 }
@@ -107,7 +108,11 @@ impl Input {
             self.meters.output.publish(block);
             let voice = self.voice.voice().max(0.0).to_bits();
             self.meters.voice.fetch_max(voice, Order::Relaxed);
-            if let Some(m) = &mut self.monitor {
+            if let Some(m) = self
+                .monitor
+                .as_mut()
+                .filter(|_| !self.meters.monitor_failed.load(Order::Relaxed))
+            {
                 let goal = if self.params.monitor() { 1.0 } else { 0.0 };
                 for &x in block.iter() {
                     m.level += (goal - m.level).clamp(-1.0 / 960.0, 1.0 / 960.0);
@@ -170,10 +175,7 @@ pub mod windows {
         traits::{DeviceTrait, HostTrait, StreamTrait},
         Device, SampleFormat, SizedSample, Stream, StreamConfig,
     };
-    use std::sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    };
+    use std::sync::{atomic::Ordering, Arc};
 
     /// Samples waiting between capture and playback at the start of a session.
     const QUEUE: usize = 960;
@@ -227,26 +229,26 @@ pub mod windows {
     }
 
     pub fn open(
-        input: usize,
-        output: usize,
-        monitor: Option<usize>,
+        input: (usize, &String),
+        output: (usize, &String),
+        monitor: Option<(usize, &String)>,
         params: Arc<EngineParams>,
         meters: Arc<Meters>,
+        cancelled: impl Fn() -> bool,
     ) -> Result<Session, String> {
         let host = cpal::default_host();
-        let listed = crate::devices::list()?;
         let mic = host
             .input_devices()
             .map_err(|e| e.to_string())?
-            .nth(input)
+            .nth(input.0)
             .ok_or("Entrada inexistente")?;
         let sink = host
             .output_devices()
             .map_err(|e| e.to_string())?
-            .nth(output)
+            .nth(output.0)
             .ok_or("Saída inexistente")?;
-        crate::devices::verify(listed.inputs.get(input), mic.name().ok())?;
-        crate::devices::verify(listed.outputs.get(output), sink.name().ok())?;
+        crate::devices::verify(Some(input.1), mic.name().ok())?;
+        crate::devices::verify(Some(output.1), sink.name().ok())?;
         let a = mic.default_input_config().map_err(|e| e.to_string())?;
         let b = sink.default_output_config().map_err(|e| e.to_string())?;
         let (from, to) = (a.sample_rate().0, b.sample_rate().0);
@@ -254,35 +256,54 @@ pub mod windows {
         let mut source = Input::new(tx, params, meters.clone()).with_rates(from, to)?;
         let failed = Arc::new(AtomicBool::new(false));
         // Same device as the main output would play the voice twice.
-        let monitor_stream = match monitor.filter(|&i| i != output) {
-            None => None,
-            Some(index) => {
-                let phones = host
-                    .output_devices()
-                    .map_err(|e| e.to_string())?
-                    .nth(index)
-                    .ok_or("Fone inexistente")?;
-                crate::devices::verify(listed.outputs.get(index), phones.name().ok())?;
-                let c = phones.default_output_config().map_err(|e| e.to_string())?;
-                let rate = c.sample_rate().0;
-                let (tx, rx) = crate::ring::live(QUEUE, rate);
-                source = source.with_monitor(tx, rate)?;
-                // Its own counters: gaps in the phones are not gaps in what others hear.
-                let quiet = Arc::<Meters>::default();
-                Some(match c.sample_format() {
-                    SampleFormat::F32 => {
-                        playback::<f32>(&phones, &c.config(), rx, quiet, failed.clone())
-                    }
-                    SampleFormat::I16 => {
-                        playback::<i16>(&phones, &c.config(), rx, quiet, failed.clone())
-                    }
-                    SampleFormat::U16 => {
-                        playback::<u16>(&phones, &c.config(), rx, quiet, failed.clone())
-                    }
-                    _ => return Err("Formato do fone incompatível".into()),
-                }?)
-            }
+        let monitor_failed = meters.monitor_failed.clone();
+        let open_monitor = |(index, name)| -> Result<_, String> {
+            let phones = host
+                .output_devices()
+                .map_err(|e| e.to_string())?
+                .nth(index)
+                .ok_or("Fone inexistente")?;
+            crate::devices::verify(Some(name), phones.name().ok())?;
+            let c = phones.default_output_config().map_err(|e| e.to_string())?;
+            let rate = c.sample_rate().0;
+            let (tx, rx) = crate::ring::live(QUEUE, rate);
+            let convert = crate::rate::converter(crate::rate::RATE, rate)?;
+            // Its own counters: gaps in the phones are not gaps in what others hear.
+            let quiet = Arc::<Meters>::default();
+            let stream = match c.sample_format() {
+                SampleFormat::F32 => {
+                    playback::<f32>(&phones, &c.config(), rx, quiet, monitor_failed.clone())
+                }
+                SampleFormat::I16 => {
+                    playback::<i16>(&phones, &c.config(), rx, quiet, monitor_failed.clone())
+                }
+                SampleFormat::U16 => {
+                    playback::<u16>(&phones, &c.config(), rx, quiet, monitor_failed.clone())
+                }
+                _ => return Err("Formato do fone incompatível".into()),
+            }?;
+            Ok((
+                stream,
+                Monitor {
+                    tx,
+                    convert,
+                    level: 0.0,
+                },
+            ))
         };
+        let monitor_stream =
+            monitor
+                .filter(|m| m.0 != output.0)
+                .and_then(|choice| match open_monitor(choice) {
+                    Ok((stream, route)) => {
+                        source.monitor = Some(route);
+                        Some(stream)
+                    }
+                    Err(_) => {
+                        monitor_failed.store(true, Ordering::Relaxed);
+                        None
+                    }
+                });
         let input_stream = match a.sample_format() {
             SampleFormat::F32 => capture::<f32>(&mic, &a.config(), source, failed.clone()),
             SampleFormat::I16 => capture::<i16>(&mic, &a.config(), source, failed.clone()),
@@ -295,10 +316,15 @@ pub mod windows {
             SampleFormat::U16 => playback::<u16>(&sink, &b.config(), rx, meters, failed.clone()),
             _ => return Err("Formato de saída incompatível".into()),
         }?;
+        if cancelled() {
+            return Err("Abertura cancelada.".into());
+        }
         input_stream.play().map_err(|e| e.to_string())?;
         output_stream.play().map_err(|e| e.to_string())?;
         if let Some(s) = &monitor_stream {
-            s.play().map_err(|e| e.to_string())?;
+            if s.play().is_err() {
+                monitor_failed.store(true, Ordering::Relaxed);
+            }
         }
         Ok(Session {
             _streams: [input_stream, output_stream],
@@ -416,6 +442,24 @@ mod tests {
         start.observe(false, &m);
         assert_eq!(m.xruns(), 1);
     }
+    #[test]
+    fn failed_monitor_leaves_main_output_running() {
+        let (tx, mut rx) = crate::ring::pair(8192);
+        let (phone_tx, mut phone) = crate::ring::pair(8192);
+        let meters = Arc::<Meters>::default();
+        let params = Arc::new(EngineParams::new());
+        params.set_monitor(true);
+        let mut input = Input::new(tx, params, meters.clone())
+            .with_monitor(phone_tx, 48000)
+            .unwrap();
+        meters.monitor_failed.store(true, Order::Relaxed);
+        input.feed(&[0.25f32; 4096], 1);
+        let mut out = [0.0f32; 4095];
+        assert!(!render(&mut phone, &mut out, 1));
+        assert!(render(&mut rx, &mut out, 1));
+        assert!((out[4000] - 0.25).abs() < 0.01);
+    }
+
     #[test]
     fn monitor_is_silent_until_switched_on() {
         let p = Arc::new(EngineParams::new());

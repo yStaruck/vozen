@@ -44,7 +44,9 @@ jobs:
       - name: Window (clippy)
         if: runner.os == 'Windows'
         working-directory: app/src-tauri
-        run: cargo fmt --check && cargo clippy --locked -- -D warnings
+        run: cargo fmt --check && cargo clippy --locked -- -D warnings && cargo test --locked
+      - name: Window (interface)
+        run: node --test app/tests/audio.test.cjs
       - name: Validate presets are valid JSON
         run: |
           for f in presets/*.json; do python -m json.tool "$f" > /dev/null; done
