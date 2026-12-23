@@ -33,6 +33,14 @@ pub struct Input {
     scratch: [f32; BLOCK],
     /// From the microphone rate to 48 kHz, and from 48 kHz to the output rate.
     convert: [Option<Resampler>; 2],
+    monitor: Option<Monitor>,
+}
+
+/// Second output, to hear yourself. It gets silence while the switch is off.
+struct Monitor {
+    tx: Capture,
+    convert: Option<Resampler>,
+    level: f32,
 }
 
 const BLOCK: usize = 512;
@@ -48,6 +56,7 @@ impl Input {
             params,
             scratch: [0.0; BLOCK],
             convert: [None, None],
+            monitor: None,
         }
     }
 
@@ -57,6 +66,16 @@ impl Input {
             crate::rate::converter(input, crate::rate::RATE)?,
             crate::rate::converter(crate::rate::RATE, output)?,
         ];
+        Ok(self)
+    }
+
+    /// Also send the treated voice to a second device running at `rate`.
+    pub fn with_monitor(mut self, tx: Capture, rate: u32) -> Result<Self, String> {
+        self.monitor = Some(Monitor {
+            tx,
+            convert: crate::rate::converter(crate::rate::RATE, rate)?,
+            level: 0.0,
+        });
         Ok(self)
     }
 
@@ -88,6 +107,22 @@ impl Input {
             self.meters.output.publish(block);
             let voice = self.voice.voice().max(0.0).to_bits();
             self.meters.voice.fetch_max(voice, Order::Relaxed);
+            if let Some(m) = &mut self.monitor {
+                let goal = if self.params.monitor() { 1.0 } else { 0.0 };
+                for &x in block.iter() {
+                    m.level += (goal - m.level).clamp(-1.0 / 960.0, 1.0 / 960.0);
+                    let y = x * m.level;
+                    // A full monitor queue only drops monitor samples.
+                    match &mut m.convert {
+                        Some(r) => r.push(y, |z| {
+                            m.tx.push(z);
+                        }),
+                        None => {
+                            m.tx.push(y);
+                        }
+                    }
+                }
+            }
             for &x in block.iter() {
                 match sink {
                     Some(r) => r.push(x, |y| over |= !self.tx.push(y)),
@@ -145,6 +180,7 @@ pub mod windows {
 
     pub struct Session {
         _streams: [Stream; 2],
+        _monitor: Option<Stream>,
         failed: Arc<AtomicBool>,
     }
     impl Session {
@@ -193,6 +229,7 @@ pub mod windows {
     pub fn open(
         input: usize,
         output: usize,
+        monitor: Option<usize>,
         params: Arc<EngineParams>,
         meters: Arc<Meters>,
     ) -> Result<Session, String> {
@@ -214,8 +251,38 @@ pub mod windows {
         let b = sink.default_output_config().map_err(|e| e.to_string())?;
         let (from, to) = (a.sample_rate().0, b.sample_rate().0);
         let (tx, rx) = crate::ring::live(QUEUE, to);
-        let source = Input::new(tx, params, meters.clone()).with_rates(from, to)?;
+        let mut source = Input::new(tx, params, meters.clone()).with_rates(from, to)?;
         let failed = Arc::new(AtomicBool::new(false));
+        // Same device as the main output would play the voice twice.
+        let monitor_stream = match monitor.filter(|&i| i != output) {
+            None => None,
+            Some(index) => {
+                let phones = host
+                    .output_devices()
+                    .map_err(|e| e.to_string())?
+                    .nth(index)
+                    .ok_or("Fone inexistente")?;
+                crate::devices::verify(listed.outputs.get(index), phones.name().ok())?;
+                let c = phones.default_output_config().map_err(|e| e.to_string())?;
+                let rate = c.sample_rate().0;
+                let (tx, rx) = crate::ring::live(QUEUE, rate);
+                source = source.with_monitor(tx, rate)?;
+                // Its own counters: gaps in the phones are not gaps in what others hear.
+                let quiet = Arc::<Meters>::default();
+                Some(match c.sample_format() {
+                    SampleFormat::F32 => {
+                        playback::<f32>(&phones, &c.config(), rx, quiet, failed.clone())
+                    }
+                    SampleFormat::I16 => {
+                        playback::<i16>(&phones, &c.config(), rx, quiet, failed.clone())
+                    }
+                    SampleFormat::U16 => {
+                        playback::<u16>(&phones, &c.config(), rx, quiet, failed.clone())
+                    }
+                    _ => return Err("Formato do fone incompatível".into()),
+                }?)
+            }
+        };
         let input_stream = match a.sample_format() {
             SampleFormat::F32 => capture::<f32>(&mic, &a.config(), source, failed.clone()),
             SampleFormat::I16 => capture::<i16>(&mic, &a.config(), source, failed.clone()),
@@ -230,8 +297,12 @@ pub mod windows {
         }?;
         input_stream.play().map_err(|e| e.to_string())?;
         output_stream.play().map_err(|e| e.to_string())?;
+        if let Some(s) = &monitor_stream {
+            s.play().map_err(|e| e.to_string())?;
+        }
         Ok(Session {
             _streams: [input_stream, output_stream],
+            _monitor: monitor_stream,
             failed,
         })
     }
@@ -345,6 +416,24 @@ mod tests {
         start.observe(false, &m);
         assert_eq!(m.xruns(), 1);
     }
+    #[test]
+    fn monitor_is_silent_until_switched_on() {
+        let p = Arc::new(EngineParams::new());
+        let (tx, _rx) = crate::ring::pair(16_384);
+        let (phone_tx, mut phone) = crate::ring::pair(8_192);
+        let mut input = Input::new(tx, p.clone(), Arc::default())
+            .with_monitor(phone_tx, 48000)
+            .unwrap();
+        input.feed(&[0.25f32; 4800], 1);
+        let mut out = [1.0f32; 4799];
+        render(&mut phone, &mut out, 1);
+        assert!(out.iter().all(|&s| s == 0.0));
+        p.set_monitor(true);
+        input.feed(&[0.25f32; 4800], 1);
+        render(&mut phone, &mut out, 1);
+        assert!((out[4000] - 0.25).abs() < 0.01);
+    }
+
     #[test]
     fn fake_duplex() {
         let frames = LATENCY + 8;

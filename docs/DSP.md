@@ -61,10 +61,22 @@ Um compressor extremo (razão infinita) como rede de segurança: nada passa de u
 - **RMS**: média de energia. Mais próximo do que o ouvido percebe.
 - Exibir em **dBFS** (0 dBFS é o máximo digital).
 
-## Ordem recomendada
+## Foco na minha voz
+
+Um expansor que compara cada quadro de 10 ms com o nível da sua voz (calibrado, ou aprendido enquanto você fala). Acima de `sua voz - margem` passa inteiro; abaixo, é reduzido. Com força de 0 a 100%, a margem vai de 15 a 7 dB e a redução máxima de 8 a 32 dB. Fica aberto 350 ms depois da última sílaba forte e olha o quadro seguinte para não cortar o começo. Sem calibração, só começa a agir depois de ouvir 1 s de fala.
+
+Não usa modelo novo: não adotei nem comparei nenhum separador de vozes por rede neural.
+
+## Efeitos
+
+- **Grave, aguda, monstro:** mudança de tom no tempo (linha de atraso que salta pelo período da voz, com cruzamento). Os formantes mudam junto, então soa como outra pessoa, não como a mesma cantando outra nota.
+- **Sussurro:** predição linear mantém o formato da boca e troca as cordas vocais por ruído.
+- **Robô, rádio, caverna:** modulação e pente, filtro de telefone com saturação, reverberação com eco.
+
+## Ordem usada
 
 ```
-RNNoise -> Gate -> Ganho -> EQ -> Compressor -> Limitador
+RNNoise -> Foco -> Gate -> Estúdio (corta-graves, EQ, "s", compressor) -> Efeito -> Ganho -> Limitador
 ```
 
 O ganho vem depois do gate para que mudar o volume não mude o limiar; limitador por último para proteger a saída.

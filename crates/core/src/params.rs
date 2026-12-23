@@ -5,7 +5,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use crate::dsp::clamp_gain_db;
+use crate::{dsp::clamp_gain_db, effects::Effect};
 
 /// An `f32` that can be shared between threads without a lock
 /// (stored as its bit pattern in an `AtomicU32`).
@@ -41,6 +41,14 @@ impl Default for AtomicF32 {
 pub const DEFAULT_CEILING_DB: f32 = -1.0;
 
 /// Everything the audio engine reads on every block. Share it with `Arc<EngineParams>`.
+fn unit(v: f32) -> f32 {
+    if v.is_nan() {
+        0.0
+    } else {
+        v.clamp(0.0, 1.0)
+    }
+}
+
 #[derive(Debug)]
 pub struct EngineParams {
     gain_db: AtomicF32,
@@ -49,6 +57,21 @@ pub struct EngineParams {
     /// Negative infinity means off.
     gate_db: AtomicF32,
     bypass: AtomicBool,
+    focus: AtomicF32,
+    /// NaN while not calibrated.
+    voice_ref: AtomicF32,
+    calibration_request: AtomicU32,
+    calibration_left: AtomicU32,
+    calibration_ok: AtomicBool,
+    focus_db: AtomicF32,
+    low_cut: AtomicBool,
+    tone: [AtomicF32; 3],
+    deess: AtomicF32,
+    compressor: AtomicF32,
+    effect: AtomicU32,
+    intensity: AtomicF32,
+    effect_delay: AtomicF32,
+    monitor: AtomicBool,
 }
 
 impl Default for EngineParams {
@@ -59,6 +82,20 @@ impl Default for EngineParams {
             noise: AtomicF32::new(0.0),
             gate_db: AtomicF32::new(f32::NEG_INFINITY),
             bypass: AtomicBool::new(false),
+            focus: AtomicF32::default(),
+            voice_ref: AtomicF32::new(f32::NAN),
+            calibration_request: AtomicU32::new(0),
+            calibration_left: AtomicU32::new(0),
+            calibration_ok: AtomicBool::new(false),
+            focus_db: AtomicF32::default(),
+            low_cut: AtomicBool::new(false),
+            tone: Default::default(),
+            deess: AtomicF32::default(),
+            compressor: AtomicF32::default(),
+            effect: AtomicU32::new(0),
+            intensity: AtomicF32::new(0.5),
+            effect_delay: AtomicF32::default(),
+            monitor: AtomicBool::new(false),
         }
     }
 }
@@ -110,6 +147,130 @@ impl EngineParams {
     }
 
     /// When true, the engine passes the microphone through untouched.
+    /// "Focus on my voice" strength, 0 (off) to 1.
+    pub fn focus(&self) -> f32 {
+        self.focus.load()
+    }
+
+    pub fn set_focus(&self, strength: f32) {
+        self.focus.store(unit(strength));
+    }
+
+    /// Calibrated level of the near voice in dBFS.
+    pub fn voice_ref(&self) -> Option<f32> {
+        Some(self.voice_ref.load()).filter(|db| db.is_finite())
+    }
+
+    pub fn set_voice_ref(&self, db: Option<f32>) {
+        let db = db.filter(|v| v.is_finite()).map(|v| v.clamp(-60.0, -3.0));
+        self.voice_ref.store(db.unwrap_or(f32::NAN));
+    }
+
+    /// Start listening for 5 seconds to learn the near voice.
+    pub fn calibrate(&self) {
+        self.calibration_left
+            .store(crate::focus::CALIBRATION, Ordering::Relaxed);
+        self.calibration_ok.store(false, Ordering::Relaxed);
+        self.calibration_request.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn calibration_request(&self) -> u32 {
+        self.calibration_request.load(Ordering::Relaxed)
+    }
+
+    /// Frames still to hear, and whether the last finished calibration worked.
+    pub fn calibration(&self) -> (u32, bool) {
+        (
+            self.calibration_left.load(Ordering::Relaxed),
+            self.calibration_ok.load(Ordering::Relaxed),
+        )
+    }
+
+    pub(crate) fn publish_calibration(&self, left: u32, ok: bool) {
+        self.calibration_ok.store(ok, Ordering::Relaxed);
+        self.calibration_left.store(left, Ordering::Relaxed);
+    }
+
+    /// How much the voice focus is turning the sound down right now (0 or negative dB).
+    pub fn focus_db(&self) -> f32 {
+        self.focus_db.load()
+    }
+
+    pub(crate) fn publish_focus_db(&self, db: f32) {
+        self.focus_db.store(db);
+    }
+
+    pub fn low_cut(&self) -> bool {
+        self.low_cut.load(Ordering::Relaxed)
+    }
+
+    pub fn set_low_cut(&self, on: bool) {
+        self.low_cut.store(on, Ordering::Relaxed);
+    }
+
+    /// Bass, presence and brilliance in dB.
+    pub fn tone(&self) -> [f32; 3] {
+        [
+            self.tone[0].load(),
+            self.tone[1].load(),
+            self.tone[2].load(),
+        ]
+    }
+
+    pub fn set_tone(&self, db: [f32; 3]) {
+        for (slot, v) in self.tone.iter().zip(db) {
+            slot.store(if v.is_nan() { 0.0 } else { v.clamp(-9.0, 9.0) });
+        }
+    }
+
+    pub fn deess(&self) -> f32 {
+        self.deess.load()
+    }
+
+    pub fn set_deess(&self, amount: f32) {
+        self.deess.store(unit(amount));
+    }
+
+    pub fn compressor(&self) -> f32 {
+        self.compressor.load()
+    }
+
+    pub fn set_compressor(&self, amount: f32) {
+        self.compressor.store(unit(amount));
+    }
+
+    pub fn effect(&self) -> Effect {
+        let i = self.effect.load(Ordering::Relaxed) as usize;
+        Effect::ALL.get(i).copied().unwrap_or_default()
+    }
+
+    pub fn intensity(&self) -> f32 {
+        self.intensity.load()
+    }
+
+    pub fn set_effect(&self, effect: Effect, intensity: f32) {
+        self.intensity.store(unit(intensity));
+        self.effect.store(effect as u32, Ordering::Relaxed);
+    }
+
+    /// Extra delay of the active effect, in samples.
+    pub fn effect_delay(&self) -> f32 {
+        self.effect_delay.load()
+    }
+
+    pub(crate) fn publish_effect_delay(&self, samples: f32) {
+        self.effect_delay.store(samples);
+    }
+
+    /// Whether the treated voice is also played to the monitor device.
+    pub fn monitor(&self) -> bool {
+        self.monitor.load(Ordering::Relaxed)
+    }
+
+    pub fn set_monitor(&self, on: bool) {
+        self.monitor.store(on, Ordering::Relaxed);
+    }
+
     pub fn bypass(&self) -> bool {
         self.bypass.load(Ordering::Relaxed)
     }

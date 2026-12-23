@@ -4,6 +4,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Não lançado]
 
+### Adicionado em 22/12
+- Foco na minha voz: expansor por nível relativo, com calibração de 5 segundos.
+- Efeitos ao vivo (grave, aguda, robô, rádio, caverna, monstro, sussurro) com troca sem estalo.
+- Voz de estúdio: corta-graves, graves, presença, brilho, compressor e controle do "s".
+- Janela nova com predefinições, antes e depois, gráfico, e "Ouvir minha voz" em um segundo dispositivo.
+- `tools/compilar.ps1`: compila sem levar caminhos da máquina para o `.exe`.
+
 ### Alterado
 - Fila ao vivo de 20 ms (antes 43 ms). Ela cresce 5 ms a cada falha e volta depois de um tempo sem falhas.
 - Os threads de áudio pedem prioridade "Pro Audio" ao Windows.
