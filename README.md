@@ -5,46 +5,65 @@
   <img alt="Vozen: forma de onda de uma voz sintética processada pelo próprio motor com +12 dB. O limitador segura os picos no teto de -1 dBFS; o medidor de entrada chega ao vermelho e o de saída para antes." src="docs/arte/light.svg" width="100%">
 </picture>
 
-**Vozen** é um processador de microfone para Windows, em Rust: aplica ganho sem estalos e segura os picos antes que a voz distorça, e entrega o resultado a outros apps pelo VB-Cable.
+**Vozen** é um processador de microfone para Windows, em Rust: tira o ruído de fundo, ajusta o volume sem estalos, segura os picos antes que a voz distorça e entrega o resultado a outros apps pelo VB-Cable.
 
 ## Estado
 
-A cadeia de voz v1 é **ganho com rampa de 10 ms → limitador de pico** (ataque instantâneo, teto padrão de -1 dBFS). A forma de onda acima foi gerada por essa cadeia, com `vozen render`.
+A cadeia de voz é **redução de ruído (RNNoise) → gate → ganho com rampa de 10 ms → limitador de pico** (teto padrão de -1 dBFS), com atraso fixo de 20 ms, igual com o tratamento ligado ou em bypass. A forma de onda acima foi gerada só com ganho e limitador, com `vozen render`.
 
 **Funciona**
 
-- Renderizar um WAV pela cadeia de voz (testado com sinais sintéticos).
-- Fluxo ao vivo no Windows, com ganho e bypass pelo teclado e medidor de pico.
-- Listar dispositivos e achar a saída do VB-Cable.
+- Janela mínima (Tauri 2): microfone, saída, ligar e desligar, redução de ruído, ganho, gate, comparação com o som original e medidores.
+- Fluxo ao vivo no Windows, também pelo terminal, com detecção de voz no medidor.
+- Dispositivos em 44,1 kHz e outras taxas comuns, convertidos para 48 kHz por dentro.
+- Renderizar um WAV de 48 kHz pela mesma cadeia.
 
 **Ainda não**
 
-- Medir latência, estabilidade e qualidade auditiva com microfone real.
-- Supressão de ruído, EQ, compressor e a janela do app.
-- Presets: os arquivos em `presets/` descrevem o formato, mas o programa ainda não os lê.
+- Teste de qualidade e estabilidade longa com microfone real e VB-Cable.
+- EQ, compressor, presets (os arquivos em `presets/` só descrevem o formato) e instalador.
 
-O núcleo também tem noise gate e filtro passa-altas, com testes, ainda fora da cadeia. A ordem dos marcos está no [roadmap](ROADMAP.md).
+A ordem dos marcos está no [roadmap](ROADMAP.md).
+
+## Medidas
+
+Feitas com fala sintetizada e dispositivos de áudio virtuais, sem microfone físico.
+
+| O quê | Resultado |
+|---|---|
+| Redução no silêncio, ruído a -34 dB | ventoinha cerca de 40 dB, ruído rosa 37 dB, ruído branco 11 dB |
+| Mudança no nível da voz | 0,3 dB |
+| Atraso ponta a ponta | 74 ms (antes 97 a 100 ms), incluindo os dois dispositivos virtuais e a própria medição |
+| Falhas de áudio | nenhuma em 3 rodadas de 20 s e uma de 120 s; com todos os núcleos ocupados, 1 em 3 rodadas de 20 s, no primeiro segundo |
+
+O atraso no seu PC depende do microfone e da saída. A redução é fraca contra chiado branco alto, e em ambiente barulhento ela também abaixa consoantes fracas, como o "f" no começo da palavra.
 
 ## Experimentar
 
-Com Rust estável. O WAV de entrada precisa ser PCM16 ou float32 a 48 kHz; a saída é mono e precisa ser um arquivo novo.
+Com Rust estável e as ferramentas C++ do Visual Studio. A janela:
 
 ```sh
-cargo run --release --bin vozen -- render entrada.wav saida.wav --gain 6
+cargo run --release --manifest-path app/src-tauri/Cargo.toml
 ```
 
-Ao vivo, no Windows, com o VB-Cable instalado à parte:
+Pelo terminal, com o VB-Cable instalado à parte:
 
 ```sh
 cargo run --release --bin vozen -- devices
-cargo run --release --bin vozen -- run --input 0 --output 1 --gain 6
+cargo run --release --bin vozen -- run --input 0 --output 1 --noise 80 --gate -50
 ```
 
-Confira os índices na lista de dispositivos e comece com o volume baixo. Durante o fluxo, `g 6` muda o ganho, `b` liga e desliga o bypass e `q` encerra. O [guia do Windows](docs/CONFIGURACAO-WINDOWS.md) mostra a configuração completa.
+Confira os índices na lista de dispositivos e comece com o volume baixo. Durante o fluxo, `g 6` muda o ganho, `n 80` a redução de ruído, `p -50` o gate (`p off` desliga), `b` alterna o bypass e `q` encerra. O [guia do Windows](docs/CONFIGURACAO-WINDOWS.md) mostra a configuração completa.
+
+Em arquivo, a entrada precisa ser WAV PCM16 ou float32 a 48 kHz; a saída é mono e precisa ser um arquivo novo:
+
+```sh
+cargo run --release --bin vozen -- render entrada.wav saida.wav --gain 6 --noise 80
+```
 
 ## Arquitetura
 
-Três crates: `core` tem o DSP puro (ganho, limitador, medidores, parâmetros atômicos), `engine` liga captura e reprodução por um buffer circular com compensação de deriva de relógio, e `cli` expõe `devices`, `run` e `render`. O callback de áudio é escrito para não alocar memória nem usar trava. Mais em [Arquitetura](docs/ARQUITETURA.md) e [DSP](docs/DSP.md).
+Três crates: `core` tem o DSP puro (redução de ruído, gate, ganho, limitador, conversão de taxa, medidores), `engine` liga captura e reprodução por um buffer circular que compensa a deriva de relógio e só cresce depois de uma falha, e `cli` expõe `devices`, `run` e `render`. A janela fica em `app/`, em um workspace separado. O callback de áudio não aloca memória nem usa trava. Mais em [Arquitetura](docs/ARQUITETURA.md) e [DSP](docs/DSP.md).
 
 ## Segurança
 

@@ -1,0 +1,26 @@
+# Own workspace: the engine and the command line build without the window dependencies.
+[workspace]
+
+[package]
+name = "vozen-app"
+description = "Vozen window"
+version = "0.0.1"
+edition = "2021"
+license-file = "../../LICENSE"
+repository = "https://github.com/yStaruck/vozen"
+publish = false
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = ["custom-protocol"] }
+vozen-core = { path = "../../crates/core" }
+vozen-engine = { path = "../../crates/engine" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

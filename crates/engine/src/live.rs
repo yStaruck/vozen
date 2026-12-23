@@ -3,9 +3,9 @@ use crate::{
     ring::{Capture, Playback},
 };
 use std::sync::Arc;
-use vozen_core::{chain::VoiceChain, framer::Framer, params::EngineParams};
+use vozen_core::{params::EngineParams, pipeline::Pipeline, resample::Resampler};
 
-use std::sync::atomic::{AtomicUsize, Ordering as Order};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering as Order};
 use vozen_core::meter_bus::MeterBus;
 
 #[derive(Default)]
@@ -13,8 +13,14 @@ pub struct Meters {
     pub input: MeterBus,
     pub output: MeterBus,
     xruns: AtomicUsize,
+    /// Bits of a non-negative `f32`, which sort like the values.
+    voice: AtomicU32,
 }
 impl Meters {
+    /// Highest voice probability (0 to 1) since the last call.
+    pub fn take_voice(&self) -> f32 {
+        f32::from_bits(self.voice.swap(0, Order::Relaxed))
+    }
     pub fn xruns(&self) -> usize {
         self.xruns.load(Order::Relaxed)
     }
@@ -22,45 +28,75 @@ impl Meters {
 pub struct Input {
     meters: Arc<Meters>,
     tx: Capture,
-    framer: Framer,
-    chain: VoiceChain,
+    voice: Pipeline,
     params: Arc<EngineParams>,
-    scratch: [f32; 512],
+    scratch: [f32; BLOCK],
+    /// From the microphone rate to 48 kHz, and from 48 kHz to the output rate.
+    convert: [Option<Resampler>; 2],
 }
+
+const BLOCK: usize = 512;
+/// Input frames per block when converting: 8 kHz, the lowest rate, gives six samples each.
+const CONVERTED: usize = 80;
 
 impl Input {
     pub fn new(tx: Capture, params: Arc<EngineParams>, meters: Arc<Meters>) -> Self {
         Self {
             meters,
             tx,
-            framer: Framer::default(),
-            chain: VoiceChain::new(48000.0, &params),
+            voice: Pipeline::new(48000.0, &params),
             params,
-            scratch: [0.0; 512],
+            scratch: [0.0; BLOCK],
+            convert: [None, None],
         }
     }
+
+    /// Set the device rates; both are 48 kHz until this is called.
+    pub fn with_rates(mut self, input: u32, output: u32) -> Result<Self, String> {
+        self.convert = [
+            crate::rate::converter(input, crate::rate::RATE)?,
+            crate::rate::converter(crate::rate::RATE, output)?,
+        ];
+        Ok(self)
+    }
+
     pub fn feed<T: Sample>(&mut self, samples: &[T], channels: usize) {
         if channels == 0 {
             return;
         }
         let mut frames = samples.chunks_exact(channels);
+        let [source, sink] = &mut self.convert;
+        let most = if source.is_some() { CONVERTED } else { BLOCK };
+        let mut over = false;
         while frames.len() > 0 {
-            let size = frames.len().min(self.scratch.len());
+            let mut size = 0;
+            for frame in frames.by_ref().take(most) {
+                let mut store = |x| {
+                    if let Some(dest) = self.scratch.get_mut(size) {
+                        *dest = x;
+                        size += 1;
+                    }
+                };
+                match source {
+                    Some(r) => r.push(mono(frame), store),
+                    None => store(mono(frame)),
+                }
+            }
             let block = &mut self.scratch[..size];
-            for (dest, frame) in block.iter_mut().zip(frames.by_ref()) {
-                *dest = mono(frame);
-            }
             self.meters.input.publish(block);
-            self.framer.process(block, |_| {});
-            self.chain.process(block, &self.params);
+            self.voice.process(block, &self.params);
             self.meters.output.publish(block);
-            let mut over = false;
+            let voice = self.voice.voice().max(0.0).to_bits();
+            self.meters.voice.fetch_max(voice, Order::Relaxed);
             for &x in block.iter() {
-                over |= !self.tx.push(x);
+                match sink {
+                    Some(r) => r.push(x, |y| over |= !self.tx.push(y)),
+                    None => over |= !self.tx.push(x),
+                }
             }
-            if over {
-                self.meters.xruns.fetch_add(1, Order::Relaxed);
-            }
+        }
+        if over {
+            self.meters.xruns.fetch_add(1, Order::Relaxed);
         }
     }
 }
@@ -104,6 +140,9 @@ pub mod windows {
         Arc,
     };
 
+    /// Samples waiting between capture and playback at the start of a session.
+    const QUEUE: usize = 960;
+
     pub struct Session {
         _streams: [Stream; 2],
         failed: Arc<AtomicBool>,
@@ -142,7 +181,8 @@ pub mod windows {
         dev.build_output_stream(
             cfg,
             move |data: &mut [T], _| {
-                prefill.observe(render(&mut rx, data, channels), &meters);
+                let ready = render(&mut rx, data, channels);
+                prefill.observe(ready && !rx.skipped(), &meters);
             },
             move |_| failed.store(true, Ordering::Relaxed),
             None,
@@ -172,9 +212,9 @@ pub mod windows {
         crate::devices::verify(listed.outputs.get(output), sink.name().ok())?;
         let a = mic.default_input_config().map_err(|e| e.to_string())?;
         let b = sink.default_output_config().map_err(|e| e.to_string())?;
-        crate::rate::check(a.sample_rate().0, b.sample_rate().0)?;
-        let (tx, rx) = crate::ring::pair(4096);
-        let source = Input::new(tx, params, meters.clone());
+        let (from, to) = (a.sample_rate().0, b.sample_rate().0);
+        let (tx, rx) = crate::ring::live(QUEUE, to);
+        let source = Input::new(tx, params, meters.clone()).with_rates(from, to)?;
         let failed = Arc::new(AtomicBool::new(false));
         let input_stream = match a.sample_format() {
             SampleFormat::F32 => capture::<f32>(&mic, &a.config(), source, failed.clone()),
@@ -200,19 +240,19 @@ pub mod windows {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vozen_core::framer::FRAME;
+    use vozen_core::pipeline::LATENCY;
 
     #[test]
     fn gain_across_large_callback() {
-        let (tx, mut rx) = crate::ring::pair(2048);
+        let (tx, mut rx) = crate::ring::pair(4096);
         let p = Arc::new(EngineParams::new());
         p.set_gain_db(6.0);
         let mut input = Input::new(tx, p, Arc::default());
-        input.feed(&[0.25; 1024], 1);
-        let mut out = [0.0f32; 1023];
+        input.feed(&[0.25; 2048], 1);
+        let mut out = [0.0f32; 2047];
         render(&mut rx, &mut out, 1);
-        assert!(out[..FRAME].iter().all(|&s| s == 0.0));
-        assert!(out[FRAME..]
+        assert!(out[..LATENCY].iter().all(|&s| s == 0.0));
+        assert!(out[LATENCY..]
             .iter()
             .all(|s| (*s - 0.4988156).abs() < 0.00001));
     }
@@ -235,15 +275,15 @@ mod tests {
         assert_eq!(offset, signal.len());
         let mut out = vec![0.0f32; signal.len() - 1];
         render(&mut rx, &mut out, 1);
-        assert_eq!(out[FRAME - 1], 0.0);
-        assert!((out[FRAME] - 0.5).abs() < 1e-6);
-        assert_eq!(out[FRAME + 1], 0.0);
+        assert_eq!(out[LATENCY - 1], 0.0);
+        assert!((out[LATENCY] - 0.5).abs() < 1e-6);
+        assert_eq!(out[LATENCY + 1], 0.0);
     }
 
     #[test]
     fn bypass_preserves_delay_and_new_stream_has_no_residual_state() {
         let p = Arc::new(EngineParams::new());
-        let len = FRAME + 16;
+        let len = LATENCY + 16;
         let (tx_a, mut rx_a) = crate::ring::pair(len * 2);
         let mut a = Input::new(tx_a, p.clone(), Arc::default());
         let mut pulse = vec![0.0f32; len];
@@ -252,8 +292,8 @@ mod tests {
         a.feed(&pulse, 1);
         let mut out_a = vec![0.0f32; len - 1];
         render(&mut rx_a, &mut out_a, 1);
-        assert!(out_a[..FRAME].iter().all(|&s| s == 0.0));
-        assert!((out_a[FRAME] - 0.5).abs() < 1e-6);
+        assert!(out_a[..LATENCY].iter().all(|&s| s == 0.0));
+        assert!((out_a[LATENCY] - 0.5).abs() < 1e-6);
 
         // Second stream instance must start clean with zero residual samples.
         let (tx_b, mut rx_b) = crate::ring::pair(len * 2);
@@ -262,6 +302,36 @@ mod tests {
         let mut out_b = vec![0.0f32; len - 1];
         render(&mut rx_b, &mut out_b, 1);
         assert!(out_b.iter().all(|&s| s == 0.0));
+    }
+
+    #[test]
+    fn other_device_rates_keep_pitch_and_duration() {
+        for (from, to) in [
+            (44100, 48000),
+            (48000, 44100),
+            (44100, 44100),
+            (16000, 48000),
+        ] {
+            let (tx, mut rx) = crate::ring::pair(2 * to as usize);
+            let meters = Arc::<Meters>::default();
+            let mut input = Input::new(tx, Arc::default(), meters.clone())
+                .with_rates(from, to)
+                .unwrap();
+            let x = vozen_core::testsig::sine(1000.0, 0.5, from as f32, from as usize * 51 / 50);
+            for block in x.chunks(441) {
+                input.feed(block, 1);
+            }
+            assert_eq!(meters.xruns(), 0);
+            let mut out = vec![0.0f32; to as usize];
+            render(&mut rx, &mut out, 1);
+            let mid = &out[to as usize / 2..][..to as usize / 5];
+            let level = vozen_core::testsig::goertzel_db(mid, 1000.0, to as f32);
+            assert!((level + 6.02).abs() < 0.2, "{from}->{to}: {level} dB");
+        }
+        let (tx, _rx) = crate::ring::pair(8);
+        assert!(Input::new(tx, Arc::default(), Arc::default())
+            .with_rates(44101, 48000)
+            .is_err());
     }
 
     #[test]
@@ -277,20 +347,20 @@ mod tests {
     }
     #[test]
     fn fake_duplex() {
-        let frames = FRAME + 8;
+        let frames = LATENCY + 8;
         let (tx, mut rx) = crate::ring::pair(frames * 2);
         let meters = Arc::<Meters>::default();
         let mut input = Input::new(tx, Arc::new(EngineParams::new()), meters.clone());
         let mut block = [1i16; 8];
         render(&mut rx, &mut block, 2);
         assert_eq!(block, [0; 8]);
-        // Warm up the 480-sample framer delay with a constant stereo signal.
-        input.feed(&[0.25f32; FRAME * 2], 2);
+        // Warm up the fixed delay with a constant stereo signal.
+        input.feed(&[0.25f32; LATENCY * 2], 2);
         assert!((meters.input.take().peak_db + 12.04).abs() < 0.1);
         assert!(meters.output.take().peak_db <= -90.0);
 
         input.feed(&[0.25f32; 16], 2);
-        let mut drain = vec![0i16; FRAME * 2];
+        let mut drain = vec![0i16; LATENCY * 2];
         render(&mut rx, &mut drain, 2);
         assert!(drain.iter().all(|&s| s == 0));
         assert!((meters.input.take().peak_db + 12.04).abs() < 0.1);
@@ -298,7 +368,7 @@ mod tests {
 
         render(&mut rx, &mut block, 2);
         assert_eq!(block, [8192; 8]);
-        input.feed(&[0.0; 1024], 1);
+        input.feed(&[0.0; 2048], 1);
         assert_eq!(meters.xruns(), 1);
     }
 }

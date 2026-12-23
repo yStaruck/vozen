@@ -5,10 +5,14 @@
 
 pub mod biquad;
 pub mod chain;
+pub mod denoise;
 pub mod dsp;
 pub mod framer;
+pub mod gate;
 pub mod limiter;
 pub mod meter;
 pub mod meter_bus;
 pub mod params;
+pub mod pipeline;
+pub mod resample;
 pub mod testsig;

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Vozen</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <section class="stage" aria-label="Microfone tratado">
+        <button id="power" type="button" aria-pressed="false" aria-describedby="state">
+          <span class="ring far"></span>
+          <span class="ring mid"></span>
+          <span class="ring near"></span>
+          <span class="dot"></span>
+          <span class="sr" id="power-label">Ligar</span>
+        </button>
+        <p id="state" role="status">Desligado</p>
+        <p id="detail">Clique no centro para começar</p>
+        <div class="meters">
+          <div class="meter">
+            <span>Entrada</span><i><b id="in-bar"></b></i><output id="in-db">–</output>
+          </div>
+          <div class="meter">
+            <span>Saída</span><i><b id="out-bar"></b></i><output id="out-db">–</output>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Ajustes">
+        <div class="field">
+          <label for="input">Microfone</label>
+          <select id="input"></select>
+        </div>
+        <div class="field">
+          <div class="row">
+            <label for="output">Enviar para</label>
+            <button id="refresh" class="link" type="button">Procurar de novo</button>
+          </div>
+          <select id="output"></select>
+          <p id="hint" class="hint" hidden></p>
+          <div id="cable" class="notice" hidden>
+            <strong>Falta o VB-Cable</strong>
+            <p>
+              É ele que leva sua voz tratada ao Discord, ao jogo ou à reunião. Baixe no site do
+              fabricante, <span class="pick">vb-audio.com/Cable</span>, instale, reinicie o
+              computador e clique em Procurar de novo.
+            </p>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="row">
+            <label for="noise">Redução de ruído</label><output id="noise-out"></output>
+          </div>
+          <input id="noise" type="range" min="0" max="100" step="5" />
+        </div>
+        <div class="field">
+          <div class="row"><label for="gain">Ganho</label><output id="gain-out"></output></div>
+          <input id="gain" type="range" min="-20" max="40" step="1" />
+        </div>
+        <div class="field">
+          <div class="row">
+            <label for="gate">Silenciar abaixo de</label><output id="gate-out"></output>
+          </div>
+          <input id="gate" type="range" min="-81" max="-20" step="1" />
+        </div>
+
+        <label class="switch">
+          <input id="bypass" type="checkbox" role="switch" />
+          <span class="track"></span>
+          <span>Som original<small>Para comparar com o tratado</small></span>
+        </label>
+      </section>
+    </main>
+  </body>
+</html>

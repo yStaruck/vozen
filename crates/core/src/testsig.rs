@@ -28,6 +28,21 @@ pub fn noise(amp: f32, n: usize, seed: u32) -> Vec<f32> {
 }
 
 /// Zeros, then `amp` from sample `at` onward.
+/// Vowel-like tone: harmonics of 140 Hz with the strongest one near -20 dBFS and a slow
+/// rise of `rise` samples, starting at sample `at`.
+pub fn vowel(n: usize, at: usize, rise: usize) -> Vec<f32> {
+    (0..n)
+        .map(|i| {
+            let k = i.saturating_sub(at) as f32;
+            let t = k / 48000.0;
+            let tone: f32 = (1..12)
+                .map(|h| (std::f32::consts::TAU * 140.0 * h as f32 * t).sin() / h as f32)
+                .sum();
+            0.15 * tone * (k / rise.max(1) as f32).min(1.0)
+        })
+        .collect()
+}
+
 pub fn step(n: usize, at: usize, amp: f32) -> Vec<f32> {
     (0..n).map(|i| if i >= at { amp } else { 0.0 }).collect()
 }

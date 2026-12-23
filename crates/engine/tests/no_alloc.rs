@@ -28,24 +28,32 @@ fn duplex_without_allocations() {
         live::{render, Input},
         ring::pair,
     };
-    let (tx, mut rx) = pair(2048);
-    let mut input = Input::new(
-        tx,
-        std::sync::Arc::new(EngineParams::new()),
-        Default::default(),
-    );
-    let mut out = [0u16; 256];
-    COUNT.with(|n| n.set(0));
-    let mut heard = false;
-    for _ in 0..1000 {
-        input.feed(&[1024i16; 256], 2);
-        let ready = render(&mut rx, &mut out, 2);
-        heard |= ready && out.iter().any(|&x| x != 32768);
-        std::hint::black_box(&out);
+    for rates in [(48000, 48000), (44100, 44100)] {
+        let (tx, mut rx) = pair(2048);
+        let params = std::sync::Arc::new(EngineParams::new());
+        let mut input = Input::new(tx, params.clone(), Default::default())
+            .with_rates(rates.0, rates.1)
+            .unwrap();
+        let mut out = [0u16; 256];
+        // The first frame builds the FFT tables of this thread.
+        input.feed(&[0i16; 960], 2);
+        params.set_noise(1.0);
+        COUNT.with(|n| n.set(0));
+        let mut heard = false;
+        let tone: [i16; 256] = std::array::from_fn(|i| if i / 32 % 2 == 0 { 4096 } else { -4096 });
+        for turn in 0..1000 {
+            // A moving tone: the network treats a constant level as nothing to hear.
+            params.set_gate_db((turn % 3 > 0).then_some(-50.0));
+            params.set_noise(if turn % 2 == 0 { 1.0 } else { 0.4 });
+            input.feed(&tone, 2);
+            let ready = render(&mut rx, &mut out, 2);
+            heard |= ready && out.iter().any(|&x| x != 32768);
+            std::hint::black_box(&out);
+        }
+        assert_eq!(COUNT.with(Cell::get), 0);
+        assert!(
+            heard,
+            "duplex must leave prefill and produce non-silent samples"
+        );
     }
-    assert_eq!(COUNT.with(Cell::get), 0);
-    assert!(
-        heard,
-        "duplex must leave prefill and produce non-silent samples"
-    );
 }

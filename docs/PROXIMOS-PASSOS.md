@@ -39,12 +39,13 @@ Antes de commitar: `cargo fmt --check && cargo clippy --workspace -- -D warnings
 
 ### M2: Supressão de ruído
 27. ✅ **Framer 480** [M2.01]: atraso exato de 480 com blocos de 1/100/480/1000; integrado ao render WAV offline (duração/alinhamento preservados, 269,5x tempo real em release) e à captura ao vivo (identidade, zero alocação, bypass sem salto).
-28. **Denoiser** [M2.02]: `nnnoiseless`; ruído branco cai ≥ 10 dB.
-29. **Intensidade alinhada** [M2.03]: intensidade 0 = entrada atrasada.
-30. **Atraso interno do RNNoise** [M2.04]: medir e documentar.
-31. **VAD no medidor** [M2.05].
-32. **Gate com envelope + hold** [M2.06]: 100 Hz a -30 dBFS sem modulação; ataque ≤ 5 ms.
-33. **Cadeia v2** [M2.07]: Ganho → Framer → RNNoise → Gate → Limitador; no_alloc verde.
-34. **Controle na CLI** [M2.08]: `--denoise 0.8`, stdin `n 0.5`, VAD no medidor.
+28. ✅ **Denoiser** [M2.02]: `nnnoiseless`; ruído grave de ambiente cai ≥ 20 dB no teste. Ruído branco cai 11 dB a -34 dBFS e só 3 dB a -25 dBFS.
+29. ✅ **Intensidade alinhada** [M2.03]: intensidade 0 = entrada atrasada.
+30. ✅ **Atraso interno do RNNoise** [M2.04]: 480 amostras; a cadeia toda soma 960 (20 ms).
+31. ✅ **VAD no medidor** [M2.05]: a rede roda sempre, mesmo com a redução em 0.
+32. ✅ **Gate com envelope + hold** [M2.06]: 100 Hz a -30 dBFS sem modulação; ataque de 2 ms; início de palavra testado em 8 posições dentro do quadro.
+33. ✅ **Cadeia v2** [M2.07]: Framer → RNNoise → Gate → Ganho → Limitador; no_alloc verde. O ganho ficou depois do gate para que mudar o volume não mude o limiar.
+34. ✅ **Controle na CLI** [M2.08]: `--noise 80`, `--gate -50`, stdin `n 80` e `p -50`, VAD no medidor.
+35. ✅ **Janela mínima** [parte do M3]: `app/`.
 
 Depois da 34: seguir o M2 e o M3 do plano.
