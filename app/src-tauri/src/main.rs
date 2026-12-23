@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Window for the engine. Every command here runs outside the audio threads.
+mod janela;
+
 use serde::{Deserialize, Serialize};
 use std::sync::{
     mpsc::{channel, sync_channel, Sender},
@@ -30,6 +32,8 @@ struct Devices {
     inputs: Vec<String>,
     outputs: Vec<String>,
     cable: Option<usize>,
+    /// The cable installer makes itself the default output: the PC goes silent.
+    cable_is_default: bool,
 }
 
 /// A device as the window saw it: the name guards against a list that changed meanwhile.
@@ -73,8 +77,11 @@ struct Levels {
 #[tauri::command(async)]
 fn list_devices() -> Result<Devices, String> {
     let list = devices::list()?;
+    let cable = cable::find_virtual_cable(&list.outputs);
     Ok(Devices {
-        cable: cable::find_virtual_cable(&list.outputs),
+        cable_is_default: cable.is_some()
+            && list.default_output.as_ref() == cable.map(|i| &list.outputs[i]),
+        cable,
         inputs: list.inputs,
         outputs: list.outputs,
     })
@@ -155,6 +162,16 @@ fn start(
     Ok(())
 }
 
+/// Opens the Windows sound page, a fixed address.
+#[tauri::command]
+fn sound_settings() -> Result<(), String> {
+    std::process::Command::new("explorer")
+        .arg("ms-settings:sound")
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn stop(app: State<App>) {
     *app.running.lock().unwrap_or_else(PoisonError::into_inner) = None;
@@ -181,13 +198,16 @@ fn levels(app: State<App>) -> Option<Levels> {
 fn main() {
     tauri::Builder::default()
         .manage(App::default())
+        .setup(|app| Ok(janela::setup(app, (1200.0, 780.0), (400.0, 520.0))?))
         .invoke_handler(tauri::generate_handler![
             list_devices,
             apply,
             calibrate,
             start,
             stop,
-            levels
+            levels,
+            sound_settings,
+            janela::window_prefs
         ])
         .run(tauri::generate_context!())
         .expect("a janela não abriu");

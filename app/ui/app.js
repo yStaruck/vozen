@@ -182,6 +182,7 @@ async function refresh() {
   try {
     const list = await invoke("list_devices");
     cable = list.cable;
+    $("silent").hidden = !list.cable_is_default;
     fill($("input"), list.inputs, list.inputs.indexOf(saved.input));
     const last = list.outputs.indexOf(saved.output);
     fill($("output"), list.outputs, last < 0 && cable !== null ? cable : last);
@@ -429,8 +430,31 @@ $("forget").addEventListener("click", () => {
   apply();
 });
 $("refresh").addEventListener("click", refresh);
+$("sound").addEventListener("click", () => invoke("sound_settings"));
+// Back from the Windows sound page: the notice goes away by itself.
+window.addEventListener("focus", () => !running && !busy && !$("silent").hidden && refresh());
 $("power").addEventListener("click", () => exclusive(running ? stop : start));
 window.addEventListener("resize", draw);
+familia.iniciar({
+  nome: "Vozen",
+  grupos: [
+    {
+      titulo: "Ao abrir",
+      itens: [{ tipo: "chave", chave: "ligarAoAbrir", nome: "Ligar a voz sozinho", dica: "Usa o último microfone e a última saída" }],
+    },
+  ],
+  restaurar: {
+    dica: "Apaga ajustes, aparelhos escolhidos e a calibração.",
+    ao: () => invoke("stop"),
+  },
+});
 paintState();
 draw();
-refresh();
+// A page reload leaves the engine running with a window that says it is off.
+invoke("stop")
+  .then(refresh)
+  .then(() => {
+    // Only with devices chosen before: never sends the voice to a guessed output.
+    const known = saved.input && saved.output && chosen("input")?.name === saved.input && chosen("output")?.name === saved.output;
+    if (familia.prefs().ligarAoAbrir && known) exclusive(start);
+  });

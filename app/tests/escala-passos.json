@@ -1,0 +1,8 @@
+{
+  "antes": "document.getElementById('abertura')?.remove()",
+  "passos": [
+    { "nome": "inicio", "js": "document.querySelector('.ajustes').close(); document.getElementById('studio').open = true; document.getElementById('intensity-box').hidden = false" },
+    { "nome": "fim-dos-ajustes", "js": "document.querySelector('.settings-col').scrollTo(0, 99999); scrollTo(0, 99999)" },
+    { "nome": "configuracoes", "js": "scrollTo(0, 0); document.getElementById('ajustes').click()" }
+  ]
+}

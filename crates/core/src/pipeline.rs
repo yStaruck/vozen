@@ -7,6 +7,7 @@ use crate::{
     focus::Focus,
     framer::{Framer, FRAME},
     gate::Gate,
+    hush::Hush,
     params::EngineParams,
     studio::Studio,
 };
@@ -19,6 +20,7 @@ pub struct Pipeline {
     denoiser: Denoiser,
     gate: Gate,
     focus: Focus,
+    hush: Hush,
     voice: f32,
     studio: Studio,
     effects: Effects,
@@ -32,6 +34,7 @@ impl Pipeline {
             denoiser: Denoiser::default(),
             gate: Gate::default(),
             focus: Focus::default(),
+            hush: Hush::default(),
             voice: 0.0,
             studio: Studio::default(),
             effects: Effects::default(),
@@ -46,12 +49,14 @@ impl Pipeline {
             (params.noise(), params.gate_db())
         };
         let (denoiser, gate, focus) = (&mut self.denoiser, &mut self.gate, &mut self.focus);
+        let hush = &mut self.hush;
         let mut voice: Option<f32> = None;
         self.framer.process(block, |frame| {
             let ahead = denoiser.process(frame, strength);
             // Focus listens before the gate, so calibration hears the voice untouched.
             focus.process(frame, denoiser.pending(), ahead, params);
             gate.process(frame, denoiser.pending(), ahead, threshold);
+            hush.process(frame, denoiser.pending(), ahead, strength);
             voice = Some(voice.unwrap_or(0.0).max(ahead));
         });
         self.voice = voice.unwrap_or(self.voice);

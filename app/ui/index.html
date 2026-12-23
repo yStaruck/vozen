@@ -6,9 +6,26 @@
     <title>Vozen</title>
     <link rel="stylesheet" href="familia.css" />
     <link rel="stylesheet" href="style.css" />
+    <script src="familia.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
+    <div id="abertura" class="abertura" data-estilo="som" aria-hidden="true">
+      <div class="abertura-marca">
+        <svg viewBox="0 0 24 24">
+          <circle class="onda" cx="12" cy="12" r="6.5" />
+          <g class="mira">
+            <path class="peca" d="M1.5 12A10.5 10.5 0 0 1 12 1.5" />
+            <path class="peca" d="M12 1.5A10.5 10.5 0 0 1 22.5 12" />
+            <path class="peca" d="M22.5 12A10.5 10.5 0 0 1 12 22.5" />
+            <path class="peca" d="M12 22.5A10.5 10.5 0 0 1 1.5 12" />
+            <circle class="anel" cx="12" cy="12" r="6.5" />
+            <circle class="ponto" cx="12" cy="12" r="2.5" />
+          </g>
+        </svg>
+        <span class="abertura-nome">Vozen</span>
+      </div>
+    </div>
     <svg class="sr" aria-hidden="true">
       <symbol id="i-clean" viewBox="0 0 24 24"><path d="M3 12h2M7.5 8v8M12 4v16M16.5 8v8M19 12h2" /></symbol>
       <symbol id="i-meet" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><path d="M16 5.5a3 3 0 0 1 0 5.5M18.5 14.5c1.6 1 2.5 3 2.5 5.5" /></symbol>
@@ -36,6 +53,9 @@
         </div>
         <div class="topbar-end">
           <span id="latency" title="Atraso que o Vozen acrescenta. O Windows soma o dele."></span>
+          <button id="ajustes" class="icone" type="button" aria-label="Configurações" title="Configurações (Ctrl+,)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg>
+          </button>
         </div>
       </header>
 
@@ -88,6 +108,12 @@
             É ele que leva sua voz tratada ao Discord, ao jogo ou à reunião. Baixe em
             <span class="pick">vb-audio.com/Cable</span>, instale, reinicie o computador e clique em
             Procurar de novo.
+          </div>
+          <div id="silent" class="notice field" hidden>
+            <strong>O som do PC está indo para o cabo</strong>
+            O VB-Cable virou a saída padrão do Windows, então você não ouve nada. Escolha seu fone ou
+            sua caixa de som como saída.
+            <div class="actions"><button id="sound" class="btn" type="button">Abrir o som do Windows</button></div>
           </div>
           <div class="field">
             <label for="phones">Fone para ouvir minha voz</label>

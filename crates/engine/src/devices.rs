@@ -2,6 +2,8 @@
 pub struct Devices {
     pub inputs: Vec<String>,
     pub outputs: Vec<String>,
+    /// Where Windows plays everything else.
+    pub default_output: Option<String>,
 }
 
 impl Devices {
@@ -35,7 +37,12 @@ pub fn list() -> Result<Devices, String> {
         .map_err(|_| "Erro ao listar saídas")?
         .map(name)
         .collect();
-    Ok(Devices { inputs, outputs })
+    let default_output = host.default_output_device().map(name);
+    Ok(Devices {
+        inputs,
+        outputs,
+        default_output,
+    })
 }
 #[cfg(not(windows))]
 pub fn list() -> Result<Devices, String> {
@@ -58,6 +65,7 @@ mod tests {
         let d = Devices {
             inputs: vec!["Mic".into()],
             outputs: vec!["USB".into(), "Monitor".into()],
+            default_output: None,
         };
         assert_eq!(
             d.lines().collect::<Vec<_>>(),

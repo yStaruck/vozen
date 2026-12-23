@@ -19,7 +19,8 @@ Rode `cargo run --release --manifest-path app/src-tauri/Cargo.toml`. Escolha o m
 1. Prefira 48000 Hz no formato padrão de cada dispositivo. O Vozen converte 44100 Hz e outras taxas comuns; se recusar a taxa, ele diz qual foi.
 2. Execute `.\target\release\vozen.exe devices`. Os índices de entrada e saída começam em zero e são independentes. Confira de novo após reconectar dispositivos.
 3. Use fones de ouvido ou um cabo virtual já disponível. Evite caixas próximas ao microfone. Com VB-Cable, a saída do Vozen é **CABLE Input**. No aplicativo de chamada selecione **CABLE Output** como microfone. O Vozen não instala nem distribui o cabo.
-4. Escolha os índices corretos antes de iniciar. O exemplo usa a entrada 0 e a saída 1.
+4. O instalador do VB-Cable troca a saída e o microfone padrão do Windows pelo cabo, e o PC fica mudo. Volte em Configurações, Sistema, Som. A janela do Vozen avisa quando isso acontece.
+5. Escolha os índices corretos antes de iniciar. O exemplo usa a entrada 0 e a saída 1.
 
 ```powershell
 .\target\release\vozen.exe run --input 0 --output 1 --gain 0
