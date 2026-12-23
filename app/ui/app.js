@@ -59,7 +59,8 @@ let voiceUntil = 0;
 let gaps = 0;
 let gapsUntil = 0;
 let calibrating = false;
-let phonesOpen = "";
+let phonesOpen = null;
+let session = 0;
 
 function tell(state, detail, bad = false) {
   if ($("state").textContent !== state) $("state").textContent = state;
@@ -178,15 +179,27 @@ function explainOutput() {
     : "Você vai ouvir a própria voz nesta saída. Use fones para não dar microfonia.";
 }
 
+function uniqueIndex(names, name) {
+  const i = names.indexOf(name);
+  return i === names.lastIndexOf(name) ? i : -1;
+}
+
+function remember(id, name) {
+  const names = Array.from($(id).options, (o) => o.textContent);
+  save(id, uniqueIndex(names, name) < 0 ? null : name);
+}
+
 async function refresh() {
   try {
     const list = await invoke("list_devices");
     cable = list.cable;
     $("silent").hidden = !list.cable_is_default;
-    fill($("input"), list.inputs, list.inputs.indexOf(saved.input));
-    const last = list.outputs.indexOf(saved.output);
-    fill($("output"), list.outputs, last < 0 && cable !== null ? cable : last);
-    fill($("phones"), list.outputs, list.outputs.indexOf(saved.phones), "Nenhum");
+    fill($("input"), list.inputs, uniqueIndex(list.inputs, saved.input));
+    const last = uniqueIndex(list.outputs, saved.output);
+    // null marks a manual choice with an ambiguous name.
+    const suggest = saved.output !== null && !list.outputs.includes(saved.output) && cable !== null;
+    fill($("output"), list.outputs, suggest ? uniqueIndex(list.outputs, list.outputs[cable]) : last);
+    fill($("phones"), list.outputs, uniqueIndex(list.outputs, saved.phones), "Nenhum");
     if (!running) idle();
   } catch (e) {
     tell("Sem dispositivos", String(e), true);
@@ -208,6 +221,7 @@ function show(on) {
     chips(false, 0);
     lastEffectMs = 0;
     calibrating = false;
+    $("calibrate").disabled = false;
     $("calib-bar").hidden = true;
     paintState();
   }
@@ -283,17 +297,24 @@ function calibration(l) {
 }
 
 let lastEffectMs = 0;
-async function watch() {
-  if (!running) return;
+async function watch(id) {
+  if (!running || id !== session) return;
   const now = performance.now();
   const l = await invoke("levels");
-  if (!running) return;
+  if (!running || id !== session) return;
   if (!l || !l.alive) {
-    await invoke("stop");
-    show(false);
-    await refresh();
-    tell("Parou", "O microfone ou a saída foi desconectado. Confira e ligue de novo.", true);
+    await exclusive(async () => {
+      await stop();
+      await refresh();
+      tell("Parou", "O microfone ou a saída foi desconectado. Confira e ligue de novo.", true);
+    });
     return;
+  }
+  if (l.monitor_failed && phonesOpen !== null) {
+    $("monitor").checked = false;
+    $("phones").value = "";
+    phonesOpen = null;
+    apply();
   }
   level("in", l.input);
   level("out", l.output);
@@ -312,9 +333,10 @@ async function watch() {
   const state = before ? "Som original" : "Ligado";
   if (now < gapsUntil) tell(state, "O som falhou. Feche programas pesados se continuar.", true);
   else if (held.in > -3) tell(state, "Sua voz está estourando. Diminua o volume do microfone.", true);
+  else if (l.monitor_failed) tell(state, "Retorno desligado. Confira o fone em Aparelhos.", true);
   else if ($("monitor").checked) tell(state, "Você está se ouvindo. Sem fones pode dar apito.", true);
   else tell(state, "Os outros ouvem a voz tratada");
-  setTimeout(watch, 33);
+  setTimeout(() => watch(id), 33);
 }
 
 async function start() {
@@ -327,13 +349,20 @@ async function start() {
   tell("Ligando", "");
   await apply();
   await invoke("start", { input, output, monitor });
-  phonesOpen = monitor?.name ?? "";
+  phonesOpen = monitor?.index ?? null;
+  try {
+    remember("input", input.name);
+    remember("output", output.name);
+  } catch {
+    // A storage failure must not leave the engine running without meters.
+  }
   gaps = gapsUntil = voiceUntil = 0;
   show(true);
-  watch();
+  watch(++session);
 }
 
 async function stop() {
+  session++;
   await invoke("stop");
   show(false);
   idle();
@@ -355,10 +384,9 @@ async function exclusive(task) {
 
 // The phones are opened together with the microphone, so changing them restarts.
 async function reopen() {
-  if (!running || (chosen("phones")?.name ?? "") === phonesOpen) return;
+  if (!running || (chosen("phones")?.index ?? null) === phonesOpen) return;
   await exclusive(async () => {
-    await invoke("stop");
-    running = false;
+    await stop();
     await start();
   });
 }
@@ -386,7 +414,7 @@ for (const id of switches) {
 }
 for (const id of ["input", "output", "phones"]) {
   $(id).addEventListener("change", () => {
-    save(id, $(id).selectedOptions[0].textContent);
+    remember(id, chosen(id)?.name ?? null);
     explainOutput();
     if (id === "phones") reopen();
   });
@@ -399,7 +427,7 @@ $("monitor").addEventListener("change", () => {
     $("phones").focus();
     return;
   }
-  if ($("monitor").checked && chosen("phones").name === chosen("output")?.name) {
+  if ($("monitor").checked && chosen("phones").index === chosen("output")?.index) {
     $("monitor").checked = false;
     tell($("state").textContent, "Sua voz já sai nesse fone, pela opção Enviar para.", true);
     return;

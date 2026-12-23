@@ -1,5 +1,4 @@
 // A janela nunca nasce maior que a tela, em qualquer resolução e escala do Windows.
-// O arquivo é igual no Vozen e no Cam-men.
 use tauri::{App, LogicalSize, WebviewWindow, WindowEvent};
 
 type Size = (f64, f64);
@@ -17,13 +16,13 @@ fn fit(wanted: Size, min: Size, area: Size) -> (Size, Size) {
     )
 }
 
-fn area(window: &WebviewWindow) -> Option<Size> {
+fn screen(window: &WebviewWindow) -> Option<(tauri::PhysicalRect<i32, u32>, f64)> {
     let monitor = window.current_monitor().ok()??;
-    let size = monitor
-        .work_area()
-        .size
-        .to_logical::<f64>(monitor.scale_factor());
-    Some((size.width, size.height))
+    Some((*monitor.work_area(), monitor.scale_factor()))
+}
+
+fn inside(pos: i32, start: i32, available: u32, outer: u32) -> i32 {
+    pos.clamp(start, start + available.saturating_sub(outer) as i32)
 }
 
 pub fn setup(app: &App, wanted: Size, min: Size) -> tauri::Result<()> {
@@ -31,19 +30,56 @@ pub fn setup(app: &App, wanted: Size, min: Size) -> tauri::Result<()> {
     let window = app
         .get_webview_window("main")
         .expect("a janela principal existe");
-    if let Some(area) = area(&window) {
+    let initial = screen(&window);
+    if let Some((rect, scale)) = initial {
+        let logical = rect.size.to_logical::<f64>(scale);
+        let area = (logical.width, logical.height);
         let (size, min) = fit(wanted, min, area);
         window.set_min_size(Some(LogicalSize::new(min.0, min.1)))?;
         window.set_size(LogicalSize::new(size.0, size.1))?;
         window.center()?;
     }
     let watched = window.clone();
+    let last = std::sync::Mutex::new(initial);
     window.on_window_event(move |event| {
-        // mudou de tela ou de escala: o mínimo antigo pode não caber mais
-        if let WindowEvent::ScaleFactorChanged { .. } = event {
-            if let Some(area) = area(&watched) {
-                let (_, min) = fit(wanted, min, area);
-                let _ = watched.set_min_size(Some(LogicalSize::new(min.0, min.1)));
+        if !matches!(
+            event,
+            WindowEvent::Moved(_) | WindowEvent::ScaleFactorChanged { .. }
+        ) {
+            return;
+        }
+        let Some((rect, scale)) = screen(&watched) else {
+            return;
+        };
+        {
+            let Ok(mut prev) = last.lock() else { return };
+            if prev.is_some_and(|(old, dpi)| {
+                old.position == rect.position && old.size == rect.size && dpi == scale
+            }) {
+                return;
+            }
+            *prev = Some((rect, scale));
+        }
+        let area = rect.size.to_logical::<f64>(scale);
+        let Ok(inner) = watched.inner_size() else {
+            return;
+        };
+        let current = inner.to_logical::<f64>(scale);
+        let (size, min) = fit(
+            (current.width, current.height),
+            min,
+            (area.width, area.height),
+        );
+        let _ = watched.set_min_size(Some(LogicalSize::new(min.0, min.1)));
+        if watched.is_maximized().unwrap_or(false) || watched.is_minimized().unwrap_or(false) {
+            return;
+        }
+        let _ = watched.set_size(LogicalSize::new(size.0, size.1));
+        if let (Ok(pos), Ok(outer)) = (watched.outer_position(), watched.outer_size()) {
+            let x = inside(pos.x, rect.position.x, rect.size.width, outer.width);
+            let y = inside(pos.y, rect.position.y, rect.size.height, outer.height);
+            if (x, y) != (pos.x, pos.y) {
+                let _ = watched.set_position(tauri::PhysicalPosition::new(x, y));
             }
         }
     });
@@ -69,6 +105,15 @@ pub fn window_prefs(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn smaller_screen_at_same_scale() {
+        let (size, _) = fit((1600., 900.), (400., 520.), (1280., 720.));
+        assert_eq!(size, (1256., 672.));
+        assert_eq!(inside(-600, -1280, 1280, 1280), -1280);
+        assert_eq!(inside(-12, 40, 720, 680), 40);
+        assert_eq!(inside(180, 0, 720, 420), 180);
+    }
 
     #[test]
     fn fits_every_screen_and_scale() {
