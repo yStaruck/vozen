@@ -3,9 +3,12 @@
 use crate::{
     chain::VoiceChain,
     denoise::{Denoiser, DELAY},
+    effects::{Effect, Effects},
+    focus::Focus,
     framer::{Framer, FRAME},
     gate::Gate,
     params::EngineParams,
+    studio::Studio,
 };
 
 /// Fixed delay in samples (20 ms at 48 kHz). It does not change with bypass or settings.
@@ -15,7 +18,10 @@ pub struct Pipeline {
     framer: Framer,
     denoiser: Denoiser,
     gate: Gate,
+    focus: Focus,
     voice: f32,
+    studio: Studio,
+    effects: Effects,
     chain: VoiceChain,
 }
 
@@ -25,7 +31,10 @@ impl Pipeline {
             framer: Framer::default(),
             denoiser: Denoiser::default(),
             gate: Gate::default(),
+            focus: Focus::default(),
             voice: 0.0,
+            studio: Studio::default(),
+            effects: Effects::default(),
             chain: VoiceChain::new(sample_rate, params),
         }
     }
@@ -36,14 +45,24 @@ impl Pipeline {
         } else {
             (params.noise(), params.gate_db())
         };
-        let (denoiser, gate) = (&mut self.denoiser, &mut self.gate);
+        let (denoiser, gate, focus) = (&mut self.denoiser, &mut self.gate, &mut self.focus);
         let mut voice: Option<f32> = None;
         self.framer.process(block, |frame| {
             let ahead = denoiser.process(frame, strength);
+            // Focus listens before the gate, so calibration hears the voice untouched.
+            focus.process(frame, denoiser.pending(), ahead, params);
             gate.process(frame, denoiser.pending(), ahead, threshold);
             voice = Some(voice.unwrap_or(0.0).max(ahead));
         });
         self.voice = voice.unwrap_or(self.voice);
+        self.studio.process(block, params);
+        let effect = if params.bypass() {
+            Effect::None
+        } else {
+            params.effect()
+        };
+        self.effects.process(block, effect, params.intensity());
+        params.publish_effect_delay(self.effects.delay());
         self.chain.process(block, params);
     }
 

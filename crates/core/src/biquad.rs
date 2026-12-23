@@ -50,6 +50,69 @@ impl Biquad {
     }
 
     /// Process one sample.
+    pub fn low_pass(freq: f32, q: f32, sample_rate: f32) -> Self {
+        let w0 = 2.0 * PI * freq / sample_rate;
+        let (sin, cos) = w0.sin_cos();
+        let alpha = sin / (2.0 * q.max(0.01));
+        Self::from_coefs(
+            (1.0 - cos) / 2.0,
+            1.0 - cos,
+            (1.0 - cos) / 2.0,
+            1.0 + alpha,
+            -2.0 * cos,
+            1.0 - alpha,
+        )
+    }
+
+    /// Bell boost or cut of `db` around `freq` (Audio EQ Cookbook).
+    pub fn peaking(freq: f32, q: f32, db: f32, sample_rate: f32) -> Self {
+        let a = 10f32.powf(db / 40.0);
+        let (sin, cos) = (2.0 * PI * freq / sample_rate).sin_cos();
+        let alpha = sin / (2.0 * q.max(0.01));
+        Self::from_coefs(
+            1.0 + alpha * a,
+            -2.0 * cos,
+            1.0 - alpha * a,
+            1.0 + alpha / a,
+            -2.0 * cos,
+            1.0 - alpha / a,
+        )
+    }
+
+    pub fn low_shelf(freq: f32, db: f32, sample_rate: f32) -> Self {
+        let a = 10f32.powf(db / 40.0);
+        let (sin, cos) = (2.0 * PI * freq / sample_rate).sin_cos();
+        let k = 2.0 * a.sqrt() * sin * std::f32::consts::FRAC_1_SQRT_2;
+        Self::from_coefs(
+            a * ((a + 1.0) - (a - 1.0) * cos + k),
+            2.0 * a * ((a - 1.0) - (a + 1.0) * cos),
+            a * ((a + 1.0) - (a - 1.0) * cos - k),
+            (a + 1.0) + (a - 1.0) * cos + k,
+            -2.0 * ((a - 1.0) + (a + 1.0) * cos),
+            (a + 1.0) + (a - 1.0) * cos - k,
+        )
+    }
+
+    pub fn high_shelf(freq: f32, db: f32, sample_rate: f32) -> Self {
+        let a = 10f32.powf(db / 40.0);
+        let (sin, cos) = (2.0 * PI * freq / sample_rate).sin_cos();
+        let k = 2.0 * a.sqrt() * sin * std::f32::consts::FRAC_1_SQRT_2;
+        Self::from_coefs(
+            a * ((a + 1.0) + (a - 1.0) * cos + k),
+            -2.0 * a * ((a - 1.0) + (a + 1.0) * cos),
+            a * ((a + 1.0) + (a - 1.0) * cos - k),
+            (a + 1.0) - (a - 1.0) * cos + k,
+            2.0 * ((a - 1.0) - (a + 1.0) * cos),
+            (a + 1.0) - (a - 1.0) * cos - k,
+        )
+    }
+
+    /// Take the coefficients of `other` and keep the running state.
+    pub fn retune(&mut self, other: Self) {
+        (self.b0, self.b1, self.b2) = (other.b0, other.b1, other.b2);
+        (self.a1, self.a2) = (other.a1, other.a2);
+    }
+
     #[inline]
     pub fn tick(&mut self, x: f32) -> f32 {
         let y = self.b0 * x + self.b1 * self.x1 + self.b2 * self.x2

@@ -30,7 +30,15 @@ fn no_callback_allocations() {
     // The first frame builds the FFT tables of this thread.
     chain.process(&mut [0.0; 480], &p);
     COUNT.with(|n| n.set(0));
-    for i in 0..1000 {
+    p.calibrate();
+    for i in 0..4000 {
+        p.set_focus((i % 3) as f32 / 2.0);
+        p.set_low_cut(i % 700 < 350);
+        p.set_tone([(i % 13) as f32 - 6.0, (i % 7) as f32, -((i % 5) as f32)]);
+        p.set_deess((i % 2) as f32);
+        p.set_compressor((i % 3) as f32 / 2.0);
+        let effect = vozen_core::effects::Effect::ALL[(i / 100) % 8];
+        p.set_effect(effect, (i % 11) as f32 / 10.0);
         p.set_gain_db((i % 24) as f32);
         p.set_noise((i % 3) as f32 / 2.0);
         p.set_gate_db((i % 4 > 0).then_some(-20.0 - (i % 60) as f32));

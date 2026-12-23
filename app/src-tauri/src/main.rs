@@ -6,7 +6,7 @@ use std::sync::{
     Arc, Mutex, PoisonError,
 };
 use tauri::State;
-use vozen_core::params::EngineParams;
+use vozen_core::{effects::Effect, params::EngineParams};
 use vozen_engine::{
     cable, devices,
     live::{windows::open, Meters},
@@ -45,6 +45,15 @@ struct Settings {
     noise: f32,
     gate: Option<f32>,
     bypass: bool,
+    focus: f32,
+    voice_ref: Option<f32>,
+    low_cut: bool,
+    tone: [f32; 3],
+    deess: f32,
+    compressor: f32,
+    effect: String,
+    intensity: f32,
+    monitor: bool,
 }
 
 #[derive(Serialize)]
@@ -54,6 +63,11 @@ struct Levels {
     voice: f32,
     gaps: usize,
     alive: bool,
+    focus_db: f32,
+    effect_ms: f32,
+    calibration_left: u32,
+    calibration_ok: bool,
+    voice_ref: Option<f32>,
 }
 
 #[tauri::command(async)]
@@ -72,15 +86,39 @@ fn apply(app: State<App>, settings: Settings) {
     app.params.set_noise(settings.noise);
     app.params.set_gate_db(settings.gate);
     app.params.set_bypass(settings.bypass);
+    app.params.set_focus(settings.focus);
+    app.params.set_voice_ref(settings.voice_ref);
+    app.params.set_low_cut(settings.low_cut);
+    app.params.set_tone(settings.tone);
+    app.params.set_deess(settings.deess);
+    app.params.set_compressor(settings.compressor);
+    let effect = Effect::from_name(&settings.effect).unwrap_or_default();
+    app.params.set_effect(effect, settings.intensity);
+    app.params.set_monitor(settings.monitor);
+}
+
+/// Learn the near voice during the next 5 seconds of audio.
+#[tauri::command]
+fn calibrate(app: State<App>) {
+    app.params.calibrate();
 }
 
 #[tauri::command(async)]
-fn start(app: State<App>, input: Choice, output: Choice) -> Result<(), String> {
+fn start(
+    app: State<App>,
+    input: Choice,
+    output: Choice,
+    monitor: Option<Choice>,
+) -> Result<(), String> {
     let mut running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
     *running = None;
     let list = devices::list()?;
     let same = |names: &[String], c: &Choice| names.get(c.index) == Some(&c.name);
-    if !same(&list.inputs, &input) || !same(&list.outputs, &output) {
+    let phones = monitor.as_ref();
+    if !same(&list.inputs, &input)
+        || !same(&list.outputs, &output)
+        || phones.is_some_and(|m| !same(&list.outputs, m))
+    {
         return Err("A lista de dispositivos mudou. Escolha de novo.".into());
     }
     let meters = Arc::<Meters>::default();
@@ -88,9 +126,10 @@ fn start(app: State<App>, input: Choice, output: Choice) -> Result<(), String> {
     let (stop, stopped) = channel::<()>();
     let (tell, opened) = sync_channel(1);
     let (params, seen, guard) = (app.params.clone(), meters.clone(), alive.clone());
+    let monitor = monitor.map(|m| m.index);
     std::thread::spawn(move || {
         // The streams stay on this thread from opening to closing.
-        match open(input.index, output.index, params, seen) {
+        match open(input.index, output.index, monitor, params, seen) {
             Ok(session) => {
                 let _ = tell.send(Ok(()));
                 let tick = std::time::Duration::from_millis(100);
@@ -131,6 +170,11 @@ fn levels(app: State<App>) -> Option<Levels> {
         voice: r.meters.take_voice(),
         gaps: r.meters.xruns(),
         alive: Arc::strong_count(&r.alive) > 1,
+        focus_db: app.params.focus_db(),
+        effect_ms: app.params.effect_delay() / 48.0,
+        calibration_left: app.params.calibration().0,
+        calibration_ok: app.params.calibration().1,
+        voice_ref: app.params.voice_ref(),
     })
 }
 
@@ -140,6 +184,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             list_devices,
             apply,
+            calibrate,
             start,
             stop,
             levels

@@ -106,8 +106,13 @@ fn start(_: Options) -> Result<(), String> {
 fn start(opts: Options) -> Result<(), String> {
     let params = std::sync::Arc::new(opts.sound.params());
     let meters = std::sync::Arc::<vozen_engine::live::Meters>::default();
-    let session =
-        vozen_engine::live::windows::open(opts.input, opts.output, params.clone(), meters.clone())?;
+    let session = vozen_engine::live::windows::open(
+        opts.input,
+        opts.output,
+        None,
+        params.clone(),
+        meters.clone(),
+    )?;
     eprintln!("g 6 altera ganho, n 80 reduz ruído, p -50 liga o gate (p off desliga), b alterna bypass, q encerra.");
     let (tx, rx) = std::sync::mpsc::sync_channel(8);
     std::thread::spawn(move || {
