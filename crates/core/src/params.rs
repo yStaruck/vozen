@@ -46,6 +46,8 @@ pub struct EngineParams {
     gain_db: AtomicF32,
     ceiling_db: AtomicF32,
     noise: AtomicF32,
+    /// Negative infinity means off.
+    gate_db: AtomicF32,
     bypass: AtomicBool,
 }
 
@@ -55,6 +57,7 @@ impl Default for EngineParams {
             gain_db: AtomicF32::new(0.0),
             ceiling_db: AtomicF32::new(DEFAULT_CEILING_DB),
             noise: AtomicF32::new(0.0),
+            gate_db: AtomicF32::new(f32::NEG_INFINITY),
             bypass: AtomicBool::new(false),
         }
     }
@@ -93,6 +96,17 @@ impl EngineParams {
     pub fn set_noise(&self, strength: f32) {
         let strength = if strength.is_nan() { 0.0 } else { strength };
         self.noise.store(strength.clamp(0.0, 1.0));
+    }
+
+    /// Level in dBFS that opens the noise gate, or `None` when it is off.
+    pub fn gate_db(&self) -> Option<f32> {
+        Some(self.gate_db.load()).filter(|db| db.is_finite())
+    }
+
+    /// Set the gate threshold (-80 to -20 dBFS). `None` or NaN turns it off.
+    pub fn set_gate_db(&self, db: Option<f32>) {
+        let db = db.filter(|v| !v.is_nan()).map(|v| v.clamp(-80.0, -20.0));
+        self.gate_db.store(db.unwrap_or(f32::NEG_INFINITY));
     }
 
     /// When true, the engine passes the microphone through untouched.
@@ -142,6 +156,17 @@ mod tests {
         for (set, get) in [(0.8, 0.8), (3.0, 1.0), (-1.0, 0.0), (f32::NAN, 0.0)] {
             p.set_noise(set);
             assert_eq!(p.noise(), get);
+        }
+        assert_eq!(p.gate_db(), None);
+        for (set, get) in [
+            (Some(-50.0), Some(-50.0)),
+            (Some(0.0), Some(-20.0)),
+            (Some(f32::NAN), None),
+            (Some(f32::NEG_INFINITY), Some(-80.0)),
+            (None, None),
+        ] {
+            p.set_gate_db(set);
+            assert_eq!(p.gate_db(), get);
         }
     }
 

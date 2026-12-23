@@ -12,7 +12,6 @@ pub struct Denoiser {
     dry: [f32; FRAME],
     wet: [f32; FRAME],
     strength: f32,
-    warm: bool,
 }
 
 impl Default for Denoiser {
@@ -22,39 +21,41 @@ impl Default for Denoiser {
             dry: [0.0; FRAME],
             wet: [0.0; FRAME],
             strength: 0.0,
-            warm: false,
         }
     }
 }
 
 impl Denoiser {
+    /// The input frame that comes out on the next call.
+    pub fn pending(&self) -> &[f32; FRAME] {
+        &self.dry
+    }
+
     /// Clean one frame. `target` goes from 0 (only the delayed input) to 1 and is reached
     /// with a ramp across the frame, so changing it never clicks.
     ///
-    /// The FFT keeps its tables per thread and builds them on first use. The first frame
-    /// always runs the network, so that happens at stream start and never again.
-    pub fn process(&mut self, frame: &mut [f32; FRAME], target: f32) {
+    /// Returns the probability (0 to 1) that the frame just received has speech, which is
+    /// one frame ahead of what comes out. The network runs at any strength: the voice
+    /// detection needs it, and its memory is ready when the suppression is turned on.
+    pub fn process(&mut self, frame: &mut [f32; FRAME], target: f32) -> f32 {
         // One invalid sample would stay in the network memory forever.
         for x in frame.iter_mut().filter(|x| !x.is_finite()) {
             *x = 0.0;
         }
         std::mem::swap(frame, &mut self.dry);
         // From here on `frame` is the previous input and `self.dry` the current one.
-        if target == 0.0 && self.strength == 0.0 && self.warm {
-            return;
-        }
         let mut input = [0.0; FRAME];
         for (y, x) in input.iter_mut().zip(&self.dry) {
             *y = x * SCALE;
         }
-        self.state.process_frame(&mut self.wet, &input);
-        self.warm = true;
+        let voice = self.state.process_frame(&mut self.wet, &input);
         let step = (target - self.strength) / FRAME as f32;
         for (x, wet) in frame.iter_mut().zip(&self.wet) {
             self.strength += step;
             *x += (wet / SCALE - *x) * self.strength;
         }
         self.strength = target;
+        voice
     }
 }
 
