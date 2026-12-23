@@ -1,13 +1,45 @@
 "use strict";
 const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
-const body = document.body;
 
+const percent = (v) => `${v}%`;
+const signed = (v) => `${v > 0 ? "+" : ""}${v} dB`;
+const orOff = (v) => (v === 0 ? "Desligado" : `${v}%`);
 const sliders = {
   noise: { start: 80, show: (v) => (v === 0 ? "Desligada" : `${v}%`) },
-  gain: { start: 0, show: (v) => `${v > 0 ? "+" : ""}${v} dB` },
+  gain: { start: 0, show: signed },
   gate: { start: -81, show: (v) => (v < -80 ? "Desligado" : `${v} dB`) },
+  focus: { start: 60, show: percent },
+  bass: { start: 0, show: signed },
+  presence: { start: 0, show: signed },
+  air: { start: 0, show: signed },
+  comp: { start: 0, show: orOff },
+  deess: { start: 0, show: orOff },
+  intensity: { start: 50, show: percent },
 };
+const switches = ["focusOn", "lowCut"];
+
+// What a preset sets. Devices, volume and the gate are never touched.
+const clean = { noise: 80, lowCut: false, bass: 0, presence: 0, air: 0, comp: 0, deess: 0, effect: "nenhum" };
+const fun = (effect) => ({ noise: 80, lowCut: true, bass: 0, presence: 0, air: 0, comp: 30, deess: 0, effect, intensity: 50 });
+const presets = {
+  talk: [
+    ["natural", "clean", "Só limpar", "Tira o ruído e mais nada", { ...clean, focusOn: false }],
+    ["reuniao", "meet", "Reunião", "Clara, sem a conversa da sala", { ...clean, noise: 90, focusOn: true, focus: 60, lowCut: true, presence: 2, comp: 40, deess: 30 }],
+    ["jogo", "game", "Jogo", "Forte e sem teclado", { ...clean, noise: 100, focusOn: true, focus: 70, lowCut: true, presence: 3, comp: 60, deess: 20 }],
+    ["podcast", "pod", "Podcast", "Cheia, de estúdio", { ...clean, noise: 60, focusOn: false, lowCut: true, bass: 2, presence: 2, air: 2, comp: 50, deess: 50 }],
+  ],
+  play: [
+    ["grave", "deep", "Voz grave", "Mais encorpada", fun("grave")],
+    ["agudo", "high", "Voz aguda", "Mais fina", fun("agudo")],
+    ["robo", "robot", "Robô", "Metálica", fun("robo")],
+    ["radio", "radio", "Rádio", "Telefone antigo", fun("radio")],
+    ["caverna", "cave", "Caverna", "Eco e sala grande", fun("caverna")],
+    ["monstro", "monster", "Monstro", "Bem grave e rouca", fun("monstro")],
+    ["sussurro", "whisper", "Sussurro", "Só o sopro", fun("sussurro")],
+  ],
+};
+const effectNames = { grave: "Voz grave", agudo: "Voz aguda", robo: "Robô", radio: "Rádio", caverna: "Caverna", monstro: "Monstro", sussurro: "Sussurro" };
 
 let saved = {};
 try {
@@ -22,28 +54,42 @@ const save = (key, value) => {
 
 let running = false;
 let busy = false;
+let before = false;
 let voiceUntil = 0;
 let gaps = 0;
 let gapsUntil = 0;
+let calibrating = false;
+let phonesOpen = "";
 
 function tell(state, detail, bad = false) {
   if ($("state").textContent !== state) $("state").textContent = state;
   if ($("detail").textContent !== detail) $("detail").textContent = detail;
-  body.classList.toggle("bad", bad);
+  document.body.classList.toggle("bad", bad);
+}
+const idle = () => tell("Desligado", "Clique em Ligar para começar");
+
+const value = (id) => Number($(id).value);
+
+function settings() {
+  const gate = value("gate");
+  return {
+    gain: value("gain"),
+    noise: value("noise") / 100,
+    gate: gate < -80 ? null : gate,
+    bypass: before,
+    focus: $("focusOn").checked ? value("focus") / 100 : 0,
+    voice_ref: saved.voiceRef ?? null,
+    low_cut: $("lowCut").checked,
+    tone: [value("bass"), value("presence"), value("air")],
+    deess: value("deess") / 100,
+    compressor: value("comp") / 100,
+    effect: saved.effect ?? "nenhum",
+    intensity: value("intensity") / 100,
+    monitor: $("monitor").checked,
+  };
 }
 
-function apply() {
-  body.classList.toggle("raw", $("bypass").checked);
-  const gate = Number($("gate").value);
-  return invoke("apply", {
-    settings: {
-      gain: Number($("gain").value),
-      noise: Number($("noise").value) / 100,
-      gate: gate < -80 ? null : gate,
-      bypass: $("bypass").checked,
-    },
-  });
-}
+const apply = () => invoke("apply", { settings: settings() });
 
 function paint(id) {
   const el = $(id);
@@ -53,23 +99,80 @@ function paint(id) {
   el.style.setProperty("--fill", `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
 }
 
-function fill(select, names, wanted) {
+function paintState() {
+  $("focus").disabled = !$("focusOn").checked;
+  const effect = saved.effect ?? "nenhum";
+  $("intensity-box").hidden = effect === "nenhum";
+  $("intensity-label").textContent = `Intensidade: ${effectNames[effect] ?? ""}`;
+  for (const card of document.querySelectorAll(".preset")) {
+    card.setAttribute("aria-pressed", card.dataset.id === saved.preset);
+  }
+  $("before").setAttribute("aria-pressed", before);
+  $("after").setAttribute("aria-pressed", !before);
+  $("forget").hidden = saved.voiceRef == null;
+  if (!calibrating) {
+    $("calib-text").textContent =
+      saved.voiceRef != null
+        ? "Calibrado. Refaça se mudar o microfone de lugar."
+        : "Sem calibrar, o Vozen vai aprendendo enquanto você fala.";
+  }
+  const extra = lastEffectMs > 0.5 ? ` + ${Math.round(lastEffectMs)} ms do efeito` : "";
+  $("latency").textContent = `Atraso: 20 ms${extra}`;
+}
+
+function pickPreset([id, , , , values]) {
+  for (const [key, v] of Object.entries(values)) {
+    if (key === "effect") continue;
+    if (switches.includes(key)) $(key).checked = v;
+    else {
+      $(key).value = v;
+      paint(key);
+    }
+    save(key, v);
+  }
+  save("effect", values.effect);
+  save("preset", id);
+  paintState();
+  apply();
+}
+
+function buildPresets() {
+  for (const [group, list] of Object.entries(presets)) {
+    for (const preset of list) {
+      const [id, icon, name, note] = preset;
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "preset";
+      card.dataset.id = id;
+      card.innerHTML = `<svg aria-hidden="true"><use href="#i-${icon}"/></svg><span>${name}</span><small>${note}</small>`;
+      card.addEventListener("click", () => pickPreset(preset));
+      $(group).append(card);
+    }
+  }
+}
+
+function fill(select, names, wanted, emptyText) {
   const options = names.map((name, i) => new Option(name, i));
-  if (wanted < 0) {
-    const empty = new Option(names.length ? "Escolha" : "Nenhum dispositivo encontrado", "");
-    empty.disabled = true;
+  if (wanted < 0 || emptyText) {
+    const empty = new Option(emptyText ?? (names.length ? "Escolha" : "Nenhum dispositivo encontrado"), "");
+    empty.disabled = !emptyText;
     options.unshift(empty);
   }
   select.replaceChildren(...options);
   select.value = wanted < 0 ? "" : String(wanted);
 }
 
+const chosen = (id) => {
+  const option = $(id).selectedOptions[0];
+  return option && option.value !== "" ? { index: Number(option.value), name: option.textContent } : null;
+};
+
 let cable = null;
 function explainOutput() {
   $("cable").hidden = cable !== null;
-  const chosen = $("output").value;
-  const isCable = cable !== null && chosen === String(cable);
-  $("hint").hidden = chosen === "" || (cable === null && !running);
+  const out = $("output").value;
+  const isCable = cable !== null && out === String(cable);
+  $("hint").hidden = out === "" || (cable === null && !running);
   $("hint").textContent = isCable
     ? "No Discord, no jogo ou na reunião, escolha CABLE Output como microfone."
     : "Você vai ouvir a própria voz nesta saída. Use fones para não dar microfonia.";
@@ -82,7 +185,8 @@ async function refresh() {
     fill($("input"), list.inputs, list.inputs.indexOf(saved.input));
     const last = list.outputs.indexOf(saved.output);
     fill($("output"), list.outputs, last < 0 && cable !== null ? cable : last);
-    if (!running) tell("Desligado", "Clique no centro para começar");
+    fill($("phones"), list.outputs, list.outputs.indexOf(saved.phones), "Nenhum");
+    if (!running) idle();
   } catch (e) {
     tell("Sem dispositivos", String(e), true);
   }
@@ -91,14 +195,20 @@ async function refresh() {
 
 function show(on) {
   running = on;
-  body.classList.toggle("on", on);
+  document.body.classList.toggle("on", on);
   $("power").setAttribute("aria-pressed", on);
   $("power-label").textContent = on ? "Desligar" : "Ligar";
   for (const id of ["input", "output", "refresh"]) $(id).disabled = on;
   if (!on) {
     level("in", -180, true);
     level("out", -180, true);
-    body.style.setProperty("--level", 0);
+    history.length = 0;
+    draw();
+    chips(false, 0);
+    lastEffectMs = 0;
+    calibrating = false;
+    $("calib-bar").hidden = true;
+    paintState();
   }
   explainOutput();
 }
@@ -107,13 +217,71 @@ const held = { in: -180, out: -180 };
 function level(side, db, off = false) {
   // Falls 1.5 dB per reading, so a short peak can still be read.
   held[side] = off ? -180 : Math.max(db, held[side] - 1.5);
-  const value = held[side];
+  const v = held[side];
   const bar = $(`${side}-bar`);
-  bar.style.transform = `scaleX(${Math.min(1, Math.max(0, (value + 60) / 60))})`;
-  bar.classList.toggle("hot", side === "in" && value > -3);
-  $(`${side}-db`).textContent = value < -60 ? "–" : `${Math.round(value)} dB`;
+  bar.style.transform = `scaleX(${Math.min(1, Math.max(0, (v + 60) / 60))})`;
+  bar.classList.toggle("hot", side === "in" && v > -3);
+  $(`${side}-db`).textContent = v < -60 ? "–" : `${Math.round(v)} dB`;
 }
 
+// The last few seconds, one bar per reading: grey is what came in, color is what went out.
+const history = [];
+function draw() {
+  const canvas = $("scope");
+  const ratio = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+    canvas.width = Math.round(w * ratio);
+    canvas.height = Math.round(h * ratio);
+  }
+  const g = canvas.getContext("2d");
+  g.setTransform(ratio, 0, 0, ratio, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const style = getComputedStyle(document.documentElement);
+  const color = (name) => style.getPropertyValue(name);
+  g.fillStyle = color("--line");
+  g.fillRect(12, h / 2, w - 24, 1);
+  const step = 5;
+  const count = Math.floor((w - 24) / step);
+  // Curved, so the difference between soft and loud is easy to see.
+  const size = (db) => Math.min(1, Math.max(0, (db + 60) / 57)) ** 1.8 * (h / 2 - 10);
+  history.slice(-count).forEach(([input, output], i, shown) => {
+    const x = w - 12 - (shown.length - i) * step;
+    g.fillStyle = color("--groove");
+    g.fillRect(x, h / 2 - size(input), 4, size(input) * 2 + 1);
+    g.fillStyle = color(before ? "--soft" : "--accent");
+    g.fillRect(x + 1, h / 2 - size(output), 2, size(output) * 2 + 1);
+  });
+}
+
+function chips(voice, focusDb) {
+  $("voice-chip").textContent = voice ? "Ouvindo voz" : "Sem voz";
+  $("voice-chip").classList.toggle("live", voice);
+  const cutting = focusDb < -3;
+  $("focus-chip").hidden = !running || !$("focusOn").checked || before;
+  $("focus-chip").textContent = cutting ? `Foco: baixando ${Math.round(-focusDb)} dB` : "Foco: voz liberada";
+  $("focus-chip").classList.toggle("live", cutting);
+}
+
+function calibration(l) {
+  if (!calibrating) return;
+  const left = l.calibration_left;
+  $("calib-bar").hidden = left === 0;
+  if (left > 0) {
+    $("calib-bar").querySelector("b").style.transform = `scaleX(${1 - left / 500})`;
+    $("calib-bar").querySelector("output").textContent = `${Math.ceil(left / 100)} s`;
+    return;
+  }
+  calibrating = false;
+  $("calibrate").disabled = false;
+  if (l.calibration_ok && l.voice_ref != null) save("voiceRef", l.voice_ref);
+  paintState();
+  if (!l.calibration_ok) $("calib-text").textContent = "Não ouvi voz suficiente. Tente de novo, falando sem parar.";
+  apply();
+}
+
+let lastEffectMs = 0;
 async function watch() {
   if (!running) return;
   const now = performance.now();
@@ -128,43 +296,54 @@ async function watch() {
   }
   level("in", l.input);
   level("out", l.output);
-  body.style.setProperty("--level", Math.min(1, Math.max(0, (held.out + 50) / 50)).toFixed(3));
+  history.push([l.input, l.output]);
+  if (history.length > 400) history.shift();
+  draw();
   if (l.voice >= 0.5) voiceUntil = now + 400;
+  chips(now < voiceUntil, l.focus_db);
+  calibration(l);
+  if (Math.abs(l.effect_ms - lastEffectMs) >= 3) {
+    lastEffectMs = l.effect_ms;
+    paintState();
+  }
   if (l.gaps > gaps) gapsUntil = now + 4000;
   gaps = l.gaps;
-  const state = $("bypass").checked ? "Som original" : now < voiceUntil ? "Voz" : "Ligado";
+  const state = before ? "Som original" : "Ligado";
   if (now < gapsUntil) tell(state, "O som falhou. Feche programas pesados se continuar.", true);
   else if (held.in > -3) tell(state, "Sua voz está estourando. Diminua o volume do microfone.", true);
-  else tell(state, "Clique no centro para desligar");
+  else if ($("monitor").checked) tell(state, "Você está se ouvindo. Sem fones pode dar apito.", true);
+  else tell(state, "Os outros ouvem a voz tratada");
   setTimeout(watch, 33);
 }
 
-async function toggle() {
+async function start() {
+  const [input, output, monitor] = [chosen("input"), chosen("output"), chosen("phones")];
+  if (!input || !output) {
+    tell("Desligado", input ? "Escolha para onde enviar" : "Escolha o microfone", true);
+    $(input ? "output" : "input").focus();
+    return;
+  }
+  tell("Ligando", "");
+  await apply();
+  await invoke("start", { input, output, monitor });
+  phonesOpen = monitor?.name ?? "";
+  gaps = gapsUntil = voiceUntil = 0;
+  show(true);
+  watch();
+}
+
+async function stop() {
+  await invoke("stop");
+  show(false);
+  idle();
+}
+
+/** Runs one start or stop at a time and reports what went wrong. */
+async function exclusive(task) {
   if (busy) return;
   busy = true;
   try {
-    if (running) {
-      await invoke("stop");
-      show(false);
-      tell("Desligado", "Clique no centro para começar");
-      return;
-    }
-    const pick = (id) => {
-      const option = $(id).selectedOptions[0];
-      return option && option.value !== "" && { index: Number(option.value), name: option.textContent };
-    };
-    const [input, output] = [pick("input"), pick("output")];
-    if (!input || !output) {
-      tell("Desligado", input ? "Escolha para onde enviar" : "Escolha o microfone", true);
-      $(input ? "output" : "input").focus();
-      return;
-    }
-    tell("Ligando", "");
-    await apply();
-    await invoke("start", { input, output });
-    gaps = gapsUntil = voiceUntil = 0;
-    show(true);
-    watch();
+    await task();
   } catch (e) {
     show(false);
     tell("Não ligou", String(e), true);
@@ -173,22 +352,85 @@ async function toggle() {
   }
 }
 
+// The phones are opened together with the microphone, so changing them restarts.
+async function reopen() {
+  if (!running || (chosen("phones")?.name ?? "") === phonesOpen) return;
+  await exclusive(async () => {
+    await invoke("stop");
+    running = false;
+    await start();
+  });
+}
+
+buildPresets();
 for (const id of Object.keys(sliders)) {
   $(id).value = saved[id] ?? sliders[id].start;
   paint(id);
   $(id).addEventListener("input", () => {
     paint(id);
-    save(id, Number($(id).value));
+    save(id, value(id));
+    if (id !== "intensity" && id !== "gain" && id !== "gate") save("preset", null);
+    paintState();
     apply();
   });
 }
-for (const id of ["input", "output"]) {
+for (const id of switches) {
+  $(id).checked = saved[id] ?? false;
+  $(id).addEventListener("change", () => {
+    save(id, $(id).checked);
+    save("preset", null);
+    paintState();
+    apply();
+  });
+}
+for (const id of ["input", "output", "phones"]) {
   $(id).addEventListener("change", () => {
     save(id, $(id).selectedOptions[0].textContent);
     explainOutput();
+    if (id === "phones") reopen();
   });
 }
-$("bypass").addEventListener("change", apply);
+// Never remembered: hearing yourself always starts off, to avoid a surprise whistle.
+$("monitor").addEventListener("change", () => {
+  if ($("monitor").checked && !chosen("phones")) {
+    $("monitor").checked = false;
+    tell($("state").textContent, "Escolha primeiro o fone, em Aparelhos.", true);
+    $("phones").focus();
+    return;
+  }
+  if ($("monitor").checked && chosen("phones").name === chosen("output")?.name) {
+    $("monitor").checked = false;
+    tell($("state").textContent, "Sua voz já sai nesse fone, pela opção Enviar para.", true);
+    return;
+  }
+  apply();
+});
+for (const [id, original] of [["before", true], ["after", false]]) {
+  $(id).addEventListener("click", () => {
+    before = original;
+    paintState();
+    apply();
+  });
+}
+$("calibrate").addEventListener("click", async () => {
+  if (!running) {
+    $("calib-text").textContent = "Ligue primeiro. Depois clique aqui e fale por 5 segundos.";
+    return;
+  }
+  calibrating = true;
+  $("calibrate").disabled = true;
+  $("calib-text").textContent = "Fale do seu jeito normal, sem parar, até a barra encher.";
+  await invoke("calibrate");
+});
+$("forget").addEventListener("click", () => {
+  delete saved.voiceRef;
+  localStorage.setItem("vozen", JSON.stringify(saved));
+  paintState();
+  apply();
+});
 $("refresh").addEventListener("click", refresh);
-$("power").addEventListener("click", toggle);
+$("power").addEventListener("click", () => exclusive(running ? stop : start));
+window.addEventListener("resize", draw);
+paintState();
+draw();
 refresh();

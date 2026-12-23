@@ -173,19 +173,11 @@ input {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: safe center;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
   padding: var(--s5);
-}
-
-/* centra o palco sem cortar o topo quando falta altura */
-.stage-col > :first-child {
-  margin-top: auto;
-}
-
-.stage-col > :last-child {
-  margin-bottom: auto;
 }
 
 .dock {
@@ -438,6 +430,7 @@ input[type="range"]:disabled {
 /* ---------- interruptor ---------- */
 
 .switch {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--s3);
@@ -488,6 +481,7 @@ input[type="range"]:disabled {
 
 .presets {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s2);
 }
 
@@ -675,7 +669,7 @@ input[type="range"]:disabled {
   }
 
   .presets {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .preset small {
