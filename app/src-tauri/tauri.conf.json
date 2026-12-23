@@ -9,8 +9,8 @@
     "windows": [
       {
         "title": "Vozen",
-        "width": 880,
-        "height": 640,
+        "width": 1200,
+        "height": 780,
         "minWidth": 400,
         "minHeight": 520,
         "theme": "Dark",

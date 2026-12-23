@@ -7,67 +7,45 @@
 
 **Vozen** é um processador de microfone para Windows, em Rust: tira o ruído de fundo, ajusta o volume sem estalos, segura os picos antes que a voz distorça e entrega o resultado a outros apps pelo VB-Cable.
 
-## Estado
+Um estúdio de voz ao vivo para jogos e reuniões.
 
-A cadeia de voz é **redução de ruído (RNNoise) → gate → ganho com rampa de 10 ms → limitador de pico** (teto padrão de -1 dBFS), com atraso fixo de 20 ms, igual com o tratamento ligado ou em bypass. A forma de onda acima foi gerada só com ganho e limitador, com `vozen render`.
-
-**Funciona**
-
-- Janela mínima (Tauri 2): microfone, saída, ligar e desligar, redução de ruído, ganho, gate, comparação com o som original e medidores.
-- Fluxo ao vivo no Windows, também pelo terminal, com detecção de voz no medidor.
-- Dispositivos em 44,1 kHz e outras taxas comuns, convertidos para 48 kHz por dentro.
-- Renderizar um WAV de 48 kHz pela mesma cadeia.
-
-**Ainda não**
-
-- Teste de qualidade e estabilidade longa com microfone real e VB-Cable.
-- EQ, compressor, presets (os arquivos em `presets/` só descrevem o formato) e instalador.
-
-A ordem dos marcos está no [roadmap](ROADMAP.md).
+- **Predefinições:** Só limpar, Reunião, Jogo, Podcast e efeitos (grave, aguda, robô, rádio, caverna, monstro, sussurro).
+- **Foco na minha voz:** baixa quem está conversando mais longe do microfone, com calibração de 5 segundos.
+- **Limpeza e estúdio:** redução de ruído (RNNoise), gate, corta-graves, graves, presença, brilho, compressor, controle do "s" e limitador.
+- **Conferir:** antes e depois, gráfico do que entra e do que sai, e "Ouvir minha voz" no fone.
 
 ## Medidas
 
-Feitas com fala sintetizada e dispositivos de áudio virtuais, sem microfone físico.
+Com voz sintetizada e sala simulada, sem microfone físico. Recrie com `cargo run --release -p vozen-cli --example medir -- principal.wav distante.wav`.
 
 | O quê | Resultado |
 |---|---|
-| Redução no silêncio, ruído a -34 dB | ventoinha cerca de 40 dB, ruído rosa 37 dB, ruído branco 11 dB |
-| Mudança no nível da voz | 0,3 dB |
-| Atraso ponta a ponta | 74 ms (antes 97 a 100 ms), incluindo os dois dispositivos virtuais e a própria medição |
-| Falhas de áudio | nenhuma em 3 rodadas de 20 s e uma de 120 s; com todos os núcleos ocupados, 1 em 3 rodadas de 20 s, no primeiro segundo |
+| Voz distante 16 dB abaixo, foco em 50% e 80% | baixa 19 dB e 27 dB; a sua perde 0,00 dB |
+| Voz distante 12 dB abaixo, foco em 50% e 80% | baixa 7 dB e 17 dB |
+| Você falando 10 dB mais baixo que na calibração | perde no máximo 0,04 dB |
+| Atraso do app | 20 ms fixos; efeitos de tom somam até 15 ms, sussurro 12 ms |
+| Processador | cerca de 1% de um núcleo |
 
-O atraso no seu PC depende do microfone e da saída. A redução é fraca contra chiado branco alto, e em ambiente barulhento ela também abaixa consoantes fracas, como o "f" no começo da palavra.
+**O que não resolve:** vozes ao mesmo tempo (a de trás passa junto), alguém falando tão alto quanto você, e voz de fundo nas pausas curtas (menos de 0,35 s) da sua fala. A redução de ruído é fraca contra chiado branco alto.
 
 ## Experimentar
 
-Com Rust estável e as ferramentas C++ do Visual Studio. A janela:
+Com Rust estável e as ferramentas C++ do Visual Studio:
 
-```sh
-cargo run --release --manifest-path app/src-tauri/Cargo.toml
+```powershell
+powershell -File tools\compilar.ps1
+.\app\src-tauri\target\release\vozen-app.exe
 ```
 
-Pelo terminal, com o VB-Cable instalado à parte:
+O script tira do `.exe` os caminhos da sua máquina e confere isso. Para a voz chegar ao Discord, ao jogo ou à reunião, instale o [VB-Cable](https://vb-audio.com/Cable) à parte, envie para **CABLE Input** e escolha **CABLE Output** como microfone no outro app. O [guia do Windows](docs/CONFIGURACAO-WINDOWS.md) cobre o terminal, e [aqui](docs/SAIDA-SEM-CABO.md) está por que ainda precisa do cabo.
 
-```sh
-cargo run --release --bin vozen -- devices
-cargo run --release --bin vozen -- run --input 0 --output 1 --noise 80 --gate -50
-```
+## Ainda falta
 
-Confira os índices na lista de dispositivos e comece com o volume baixo. Durante o fluxo, `g 6` muda o ganho, `n 80` a redução de ruído, `p -50` o gate (`p off` desliga), `b` alterna o bypass e `q` encerra. O [guia do Windows](docs/CONFIGURACAO-WINDOWS.md) mostra a configuração completa.
+Teste longo com microfone físico e VB-Cable, instalador, bandeja e instância única.
 
-Em arquivo, a entrada precisa ser WAV PCM16 ou float32 a 48 kHz; a saída é mono e precisa ser um arquivo novo:
+## Arquitetura e segurança
 
-```sh
-cargo run --release --bin vozen -- render entrada.wav saida.wav --gain 6 --noise 80
-```
-
-## Arquitetura
-
-Três crates: `core` tem o DSP puro (redução de ruído, gate, ganho, limitador, conversão de taxa, medidores), `engine` liga captura e reprodução por um buffer circular que compensa a deriva de relógio e só cresce depois de uma falha, e `cli` expõe `devices`, `run` e `render`. A janela fica em `app/`, em um workspace separado. O callback de áudio não aloca memória nem usa trava. Mais em [Arquitetura](docs/ARQUITETURA.md) e [DSP](docs/DSP.md).
-
-## Segurança
-
-O Vozen roda localmente, não abre portas e não envia áudio para lugar nenhum. O ganho vai até +40 dB: suba aos poucos, com fones fora do ouvido no primeiro teste. O VB-Cable é instalado separadamente e não é redistribuído aqui.
+`core` é o DSP puro, `engine` liga captura e reprodução, `cli` tem os comandos de terminal e `app/` a janela. O áudio não sai do computador, o app não abre portas e o caminho de áudio não aloca memória nem usa trava. O volume vai até +40 dB: suba aos poucos. Mais em [Arquitetura](docs/ARQUITETURA.md) e [DSP](docs/DSP.md).
 
 ## Verificar e recriar a arte
 

@@ -12,7 +12,7 @@ Escolha uma gravação de teste WAV a 48 kHz, PCM16 ou float32. A saída é mono
 
 ## Pela janela
 
-Rode `cargo run --release --manifest-path app/src-tauri/Cargo.toml`. Escolha o microfone e, em Enviar para, **CABLE Input**. Clique no centro para ligar. Se o VB-Cable não estiver instalado, a janela explica como instalar; o Vozen não baixa nem distribui o cabo. O restante deste guia usa o terminal.
+Rode `cargo run --release --manifest-path app/src-tauri/Cargo.toml`. Escolha o microfone e, em Enviar para, **CABLE Input**. Clique em **Ligar**. Se o VB-Cable não estiver instalado, a janela explica como instalar; o Vozen não baixa nem distribui o cabo. O restante deste guia usa o terminal.
 
 ## Seleção de dispositivos
 
