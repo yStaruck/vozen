@@ -30,3 +30,5 @@ desktop.ini
 *.exe
 *.pdb
 /dist/
+/app/src-tauri/target/
+/app/src-tauri/gen/

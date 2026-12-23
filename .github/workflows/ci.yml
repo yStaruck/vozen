@@ -41,6 +41,10 @@ jobs:
         run: cargo build --release --locked --bin vozen
       - name: Test
         run: cargo test --workspace --locked
+      - name: Window (clippy)
+        if: runner.os == 'Windows'
+        working-directory: app/src-tauri
+        run: cargo fmt --check && cargo clippy --locked -- -D warnings
       - name: Validate presets are valid JSON
         run: |
           for f in presets/*.json; do python -m json.tool "$f" > /dev/null; done
