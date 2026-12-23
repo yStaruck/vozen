@@ -4,6 +4,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Não lançado]
 
+### Adicionado em 23/12
+- Pausas mais limpas: o chiado constante, que o RNNoise quase não tira, cai mais 15 dB entre as palavras, sem aumentar o atraso.
+- Configurações (Ctrl+,): ligar sozinho ao abrir, tamanho da interface, janela na frente, animação de abertura e voltar ao padrão.
+- Animação de abertura, que respeita "menos movimento" do Windows.
+- Aviso quando o instalador do VB-Cable deixa o PC mudo, com atalho para o som do Windows.
+- A janela nunca nasce maior que a tela, em qualquer resolução e escala.
+
 ### Adicionado em 22/12
 - Foco na minha voz: expansor por nível relativo, com calibração de 5 segundos.
 - Efeitos ao vivo (grave, aguda, robô, rádio, caverna, monstro, sussurro) com troca sem estalo.

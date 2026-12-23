@@ -11,6 +11,7 @@ pub mod effects;
 pub mod focus;
 pub mod framer;
 pub mod gate;
+pub mod hush;
 pub mod limiter;
 pub mod meter;
 pub mod meter_bus;

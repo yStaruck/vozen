@@ -61,6 +61,21 @@ Um compressor extremo (razão infinita) como rede de segurança: nada passa de u
 - **RMS**: média de energia. Mais próximo do que o ouvido percebe.
 - Exibir em **dBFS** (0 dBFS é o máximo digital).
 
+## Pausas mais limpas
+
+O RNNoise é fraco contra chiado plano, e o próprio detector de voz dele se engana com esse som em 20 a 35% dos quadros. O `hush.rs` aprende até onde o ruído da sala sobe quando ninguém fala e baixa o que fica abaixo disso, até 18 dB na força máxima. Escuta 10 ms à frente, por isso não corta o começo das palavras nem acrescenta atraso. Sons claramente acima do ruído passam.
+
+Medido em 23/12 com um ventilador de verdade no microfone da webcam (entrada a -25 dB RMS), do app até o VB-Cable:
+
+| Predefinição | Saída |
+|---|---|
+| Só limpar | -47 dB |
+| Podcast | -39 dB |
+| Reunião | -59 dB |
+| Jogo | -98 dB |
+
+Com voz sintética sobre chiado constante de -40 dB, as pausas foram para -55 dB e a fala mudou 1 dB. Ruído em rajadas irregulares cai menos, cerca de 5 dB. Voz humana sobre ventilador ainda precisa ser avaliada de ouvido.
+
 ## Foco na minha voz
 
 Um expansor que compara cada quadro de 10 ms com o nível da sua voz (calibrado, ou aprendido enquanto você fala). Acima de `sua voz - margem` passa inteiro; abaixo, é reduzido. Com força de 0 a 100%, a margem vai de 15 a 7 dB e a redução máxima de 8 a 32 dB. Fica aberto 350 ms depois da última sílaba forte e olha o quadro seguinte para não cortar o começo. Sem calibração, só começa a agir depois de ouvir 1 s de fala.
@@ -76,7 +91,7 @@ Não usa modelo novo: não adotei nem comparei nenhum separador de vozes por red
 ## Ordem usada
 
 ```
-RNNoise -> Foco -> Gate -> Estúdio (corta-graves, EQ, "s", compressor) -> Efeito -> Ganho -> Limitador
+RNNoise -> Foco -> Gate -> Pausas (`hush.rs`) -> Estúdio (corta-graves, EQ, "s", compressor) -> Efeito -> Ganho -> Limitador
 ```
 
 O ganho vem depois do gate para que mudar o volume não mude o limiar; limitador por último para proteger a saída.
