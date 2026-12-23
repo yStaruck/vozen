@@ -1,52 +1,85 @@
 use std::process::ExitCode;
+use vozen_core::params::EngineParams;
+
+/// Voice settings shared by `run` and `render`.
+#[derive(Debug, Default, PartialEq)]
+pub struct Sound {
+    gain: Option<f32>,
+    noise: Option<f32>,
+    gate: Option<Option<f32>>,
+}
+
+impl Sound {
+    /// Read one flag. `false` means it is not a voice setting or came twice.
+    pub fn read(&mut self, flag: &str, value: &str) -> Result<bool, &'static str> {
+        match flag {
+            "--gain" if self.gain.is_none() => self.gain = Some(gain(value)?),
+            "--noise" if self.noise.is_none() => self.noise = Some(noise(value)?),
+            "--gate" if self.gate.is_none() => self.gate = Some(gate(value)?),
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    pub fn params(&self) -> EngineParams {
+        let params = EngineParams::new();
+        params.set_gain_db(self.gain.unwrap_or_default());
+        params.set_noise(self.noise.unwrap_or_default());
+        params.set_gate_db(self.gate.flatten());
+        params
+    }
+}
+
+fn number(value: &str, range: std::ops::RangeInclusive<f32>) -> Option<f32> {
+    value.parse().ok().filter(|v| range.contains(v))
+}
+fn gain(value: &str) -> Result<f32, &'static str> {
+    number(value, -20.0..=40.0).ok_or("Ganho entre -20 e 40 dB")
+}
+/// Suppression strength typed as a percentage, returned from 0 to 1.
+fn noise(value: &str) -> Result<f32, &'static str> {
+    number(value, 0.0..=100.0)
+        .map(|v| v / 100.0)
+        .ok_or("Redução de ruído entre 0 e 100")
+}
+/// Gate threshold in dBFS; `off` turns it off.
+fn gate(value: &str) -> Result<Option<f32>, &'static str> {
+    if value == "off" {
+        return Ok(None);
+    }
+    number(value, -80.0..=-20.0)
+        .map(Some)
+        .ok_or("Gate entre -80 e -20 dBFS, ou off")
+}
 
 #[derive(Debug, PartialEq)]
 struct Options {
     input: usize,
     output: usize,
-    gain: f32,
-    noise: f32,
+    sound: Sound,
 }
 
-/// Suppression strength typed as a percentage, returned from 0 to 1.
-pub fn noise(value: &str) -> Result<f32, &'static str> {
-    value
-        .parse::<f32>()
-        .ok()
-        .filter(|v| (0.0..=100.0).contains(v))
-        .map(|v| v / 100.0)
-        .ok_or("Redução de ruído entre 0 e 100")
-}
-
-fn parse(args: impl Iterator<Item = String>) -> Result<Options, &'static str> {
-    let mut args = args;
-    let (mut gain, mut suppression) = (None, None);
+fn parse(mut args: impl Iterator<Item = String>) -> Result<Options, &'static str> {
+    let mut sound = Sound::default();
     let (mut input, mut output) = (None, None);
     while let Some(flag) = args.next() {
         let value = args.next().ok_or("Falta valor")?;
         match flag.as_str() {
-            "--gain" if gain.is_none() => {
-                gain = Some(
-                    value
-                        .parse::<f32>()
-                        .ok()
-                        .filter(|v| (-20.0..=40.0).contains(v))
-                        .ok_or("Ganho esperado entre -20 e 40 dB")?,
-                )
-            }
-            "--noise" if suppression.is_none() => suppression = Some(noise(&value)?),
             "--input" if input.is_none() => {
                 input = Some(value.parse().map_err(|_| "Entrada inválida")?)
             }
             "--output" if output.is_none() => {
                 output = Some(value.parse().map_err(|_| "Saída inválida")?)
             }
-            _ => return Err("Opção inválida ou repetida"),
+            other => {
+                if !sound.read(other, &value)? {
+                    return Err("Opção inválida ou repetida");
+                }
+            }
         }
     }
     Ok(Options {
-        gain: gain.unwrap_or_default(),
-        noise: suppression.unwrap_or_default(),
+        sound,
         input: input.ok_or("Informe --input")?,
         output: output.ok_or("Informe --output")?,
     })
@@ -71,13 +104,11 @@ fn start(_: Options) -> Result<(), String> {
 
 #[cfg(windows)]
 fn start(opts: Options) -> Result<(), String> {
-    let params = std::sync::Arc::new(vozen_core::params::EngineParams::new());
-    params.set_gain_db(opts.gain);
-    params.set_noise(opts.noise);
+    let params = std::sync::Arc::new(opts.sound.params());
     let meters = std::sync::Arc::<vozen_engine::live::Meters>::default();
     let session =
         vozen_engine::live::windows::open(opts.input, opts.output, params.clone(), meters.clone())?;
-    eprintln!("g 6 altera ganho, n 80 reduz ruído, b alterna bypass, q encerra.");
+    eprintln!("g 6 altera ganho, n 80 reduz ruído, p -50 liga o gate (p off desliga), b alterna bypass, q encerra.");
     let (tx, rx) = std::sync::mpsc::sync_channel(8);
     std::thread::spawn(move || {
         for line in std::io::stdin().lines() {
@@ -100,9 +131,14 @@ fn start(opts: Options) -> Result<(), String> {
             Err(std::sync::mpsc::TryRecvError::Empty) => {}
         }
         eprint!(
-            "\rIN [{}] OUT [{}] xruns {:8}",
+            "\rIN [{}] OUT [{}] {} xruns {:8}",
             bar(meters.input.take().peak_db),
             bar(meters.output.take().peak_db),
+            if meters.take_voice() >= 0.5 {
+                "VOZ"
+            } else {
+                "   "
+            },
             meters.xruns()
         );
         std::thread::sleep(std::time::Duration::from_millis(50));
@@ -116,21 +152,15 @@ fn bar(db: f32) -> String {
     format!("{:<20} {:>6.1} dBFS", "#".repeat(n), db)
 }
 #[cfg(any(windows, test))]
-fn control(line: &str, p: &vozen_core::params::EngineParams) -> Result<bool, &'static str> {
+fn control(line: &str, p: &EngineParams) -> Result<bool, &'static str> {
     let mut words = line.split_whitespace();
     match (words.next(), words.next(), words.next()) {
-        (Some("g"), Some(value), None) => {
-            let db = value
-                .parse::<f32>()
-                .ok()
-                .filter(|v| (-20.0..=40.0).contains(v))
-                .ok_or("Ganho entre -20 e 40 dB")?;
-            p.set_gain_db(db);
-        }
+        (Some("g"), Some(value), None) => p.set_gain_db(gain(value)?),
         (Some("n"), Some(value), None) => p.set_noise(noise(value)?),
+        (Some("p"), Some(value), None) => p.set_gate_db(gate(value)?),
         (Some("b"), None, None) => p.set_bypass(!p.bypass()),
         (Some("q"), None, None) => return Ok(true),
-        _ => return Err("Use g <dB>, n <0 a 100>, b ou q"),
+        _ => return Err("Use g <dB>, n <0 a 100>, p <dBFS ou off>, b ou q"),
     }
     Ok(false)
 }
@@ -139,11 +169,17 @@ mod tests {
     use super::*;
     #[test]
     fn commands() {
-        let p = vozen_core::params::EngineParams::new();
+        let p = EngineParams::new();
         assert_eq!(control("g 6", &p), Ok(false));
         assert_eq!(control("n 80", &p), Ok(false));
         assert_eq!(p.noise(), 0.8);
-        for line in ["n 101", "n", "n NaN", "g NaN", "g 42", "g", "q 1", "b b"] {
+        assert_eq!(control("p -50", &p), Ok(false));
+        assert_eq!(p.gate_db(), Some(-50.0));
+        assert_eq!(control("p off", &p), Ok(false));
+        assert_eq!(p.gate_db(), None);
+        for line in [
+            "n 101", "p", "p -90", "n", "n NaN", "g NaN", "g 42", "g", "q 1", "b b",
+        ] {
             assert!(control(line, &p).is_err());
         }
         assert_eq!(p.gain_db(), 6.0);

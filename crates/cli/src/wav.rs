@@ -28,8 +28,7 @@ fn check(spec: WavSpec) -> Result<()> {
 fn process<R: Read, W: Write + Seek>(
     mut reader: WavReader<R>,
     output: W,
-    gain: f32,
-    noise: f32,
+    params: &EngineParams,
 ) -> Result<()> {
     let spec = reader.spec();
     check(spec)?;
@@ -45,10 +44,7 @@ fn process<R: Read, W: Write + Seek>(
             ..spec
         },
     )?;
-    let params = EngineParams::new();
-    params.set_gain_db(gain);
-    params.set_noise(noise);
-    let mut voice = Pipeline::new(48000.0, &params);
+    let mut voice = Pipeline::new(48000.0, params);
     let mut block = [0f32; 512];
     let mut to_skip = LATENCY;
     let mut left = reader.duration() as usize;
@@ -72,7 +68,7 @@ fn process<R: Read, W: Write + Seek>(
             }
             *dest = sum / spec.channels as f32;
         }
-        voice.process(&mut block[..size], &params);
+        voice.process(&mut block[..size], params);
         let skip = to_skip.min(size);
         to_skip -= skip;
         for x in &block[skip..size] {
@@ -82,7 +78,7 @@ fn process<R: Read, W: Write + Seek>(
     }
     // Drain the fixed delay so output preserves the exact input duration.
     let mut tail = [0f32; LATENCY];
-    voice.process(&mut tail, &params);
+    voice.process(&mut tail, params);
     for x in &tail[to_skip..] {
         writer.write_sample(i16::from_float(*x))?;
     }
@@ -91,14 +87,15 @@ fn process<R: Read, W: Write + Seek>(
 }
 
 fn render(args: Vec<String>) -> Result<()> {
-    let (input, output, flag, value, noise) = match args.as_slice() {
-        [i, o, f, v] => (i, o, f, v, 0.0),
-        [i, o, f, v, n, x] if n == "--noise" => (i, o, f, v, crate::run::noise(x)?),
-        _ => return Err("Uso: vozen render in.wav out.wav --gain 6 [--noise 80]".into()),
+    let [input, output, flags @ ..] = args.as_slice() else {
+        return Err("Uso: vozen render in.wav out.wav [--gain 6] [--noise 80] [--gate -50]".into());
     };
-    let gain = value.parse::<f32>()?;
-    if flag != "--gain" || !(-20.0..=40.0).contains(&gain) {
-        return Err("Use --gain entre -20 e 40 dB".into());
+    let mut sound = crate::run::Sound::default();
+    for pair in flags.chunks(2) {
+        match pair {
+            [flag, value] if sound.read(flag, value)? => {}
+            _ => return Err("Opção inválida, repetida ou sem valor".into()),
+        }
     }
     let reader = WavReader::open(input)?;
     check(reader.spec())?;
@@ -112,7 +109,7 @@ fn render(args: Vec<String>) -> Result<()> {
         .as_nanos();
     let temp = dest.with_file_name(format!(".vozen-{}-{stamp}.part", std::process::id()));
     let file = File::create_new(&temp)?;
-    let result = process(reader, BufWriter::new(file), gain, noise)
+    let result = process(reader, BufWriter::new(file), &sound.params())
         .and_then(|()| Ok(std::fs::hard_link(&temp, dest)?));
     std::fs::remove_file(temp)?;
     result
@@ -193,7 +190,9 @@ mod tests {
         w.finalize().unwrap();
         input.set_position(0);
         let mut output = Cursor::new(Vec::new());
-        process(WavReader::new(input).unwrap(), &mut output, 6.0, 0.0).unwrap();
+        let params = EngineParams::new();
+        params.set_gain_db(6.0);
+        process(WavReader::new(input).unwrap(), &mut output, &params).unwrap();
         output.set_position(0);
         let reader = WavReader::new(output).unwrap();
         assert_eq!(reader.spec().channels, 1);
@@ -218,7 +217,12 @@ mod tests {
             w.finalize().unwrap();
             input.set_position(0);
             let mut output = Cursor::new(Vec::new());
-            process(WavReader::new(input).unwrap(), &mut output, 0.0, 0.0).unwrap();
+            process(
+                WavReader::new(input).unwrap(),
+                &mut output,
+                &EngineParams::new(),
+            )
+            .unwrap();
             output.set_position(0);
             let reader = WavReader::new(output).unwrap();
             assert_eq!(reader.duration() as usize, len);
