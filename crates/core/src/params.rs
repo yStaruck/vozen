@@ -45,6 +45,7 @@ pub const DEFAULT_CEILING_DB: f32 = -1.0;
 pub struct EngineParams {
     gain_db: AtomicF32,
     ceiling_db: AtomicF32,
+    noise: AtomicF32,
     bypass: AtomicBool,
 }
 
@@ -53,6 +54,7 @@ impl Default for EngineParams {
         Self {
             gain_db: AtomicF32::new(0.0),
             ceiling_db: AtomicF32::new(DEFAULT_CEILING_DB),
+            noise: AtomicF32::new(0.0),
             bypass: AtomicBool::new(false),
         }
     }
@@ -81,6 +83,16 @@ impl EngineParams {
     pub fn set_ceiling_db(&self, db: f32) {
         let db = if db.is_nan() { DEFAULT_CEILING_DB } else { db };
         self.ceiling_db.store(db.clamp(-24.0, 0.0));
+    }
+
+    /// Noise suppression strength, from 0 (off) to 1 (full).
+    pub fn noise(&self) -> f32 {
+        self.noise.load()
+    }
+
+    pub fn set_noise(&self, strength: f32) {
+        let strength = if strength.is_nan() { 0.0 } else { strength };
+        self.noise.store(strength.clamp(0.0, 1.0));
     }
 
     /// When true, the engine passes the microphone through untouched.
@@ -127,6 +139,10 @@ mod tests {
         assert_eq!(p.ceiling_db(), 0.0);
         p.set_ceiling_db(f32::NAN);
         assert_eq!(p.ceiling_db(), DEFAULT_CEILING_DB);
+        for (set, get) in [(0.8, 0.8), (3.0, 1.0), (-1.0, 0.0), (f32::NAN, 0.0)] {
+            p.set_noise(set);
+            assert_eq!(p.noise(), get);
+        }
     }
 
     #[test]

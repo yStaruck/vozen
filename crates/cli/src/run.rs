@@ -5,11 +5,22 @@ struct Options {
     input: usize,
     output: usize,
     gain: f32,
+    noise: f32,
+}
+
+/// Suppression strength typed as a percentage, returned from 0 to 1.
+pub fn noise(value: &str) -> Result<f32, &'static str> {
+    value
+        .parse::<f32>()
+        .ok()
+        .filter(|v| (0.0..=100.0).contains(v))
+        .map(|v| v / 100.0)
+        .ok_or("Redução de ruído entre 0 e 100")
 }
 
 fn parse(args: impl Iterator<Item = String>) -> Result<Options, &'static str> {
     let mut args = args;
-    let mut gain = None;
+    let (mut gain, mut suppression) = (None, None);
     let (mut input, mut output) = (None, None);
     while let Some(flag) = args.next() {
         let value = args.next().ok_or("Falta valor")?;
@@ -23,6 +34,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, &'static str> {
                         .ok_or("Ganho esperado entre -20 e 40 dB")?,
                 )
             }
+            "--noise" if suppression.is_none() => suppression = Some(noise(&value)?),
             "--input" if input.is_none() => {
                 input = Some(value.parse().map_err(|_| "Entrada inválida")?)
             }
@@ -34,6 +46,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, &'static str> {
     }
     Ok(Options {
         gain: gain.unwrap_or_default(),
+        noise: suppression.unwrap_or_default(),
         input: input.ok_or("Informe --input")?,
         output: output.ok_or("Informe --output")?,
     })
@@ -60,10 +73,11 @@ fn start(_: Options) -> Result<(), String> {
 fn start(opts: Options) -> Result<(), String> {
     let params = std::sync::Arc::new(vozen_core::params::EngineParams::new());
     params.set_gain_db(opts.gain);
+    params.set_noise(opts.noise);
     let meters = std::sync::Arc::<vozen_engine::live::Meters>::default();
     let session =
         vozen_engine::live::windows::open(opts.input, opts.output, params.clone(), meters.clone())?;
-    eprintln!("g 6 altera ganho, b alterna bypass, q encerra.");
+    eprintln!("g 6 altera ganho, n 80 reduz ruído, b alterna bypass, q encerra.");
     let (tx, rx) = std::sync::mpsc::sync_channel(8);
     std::thread::spawn(move || {
         for line in std::io::stdin().lines() {
@@ -113,9 +127,10 @@ fn control(line: &str, p: &vozen_core::params::EngineParams) -> Result<bool, &'s
                 .ok_or("Ganho entre -20 e 40 dB")?;
             p.set_gain_db(db);
         }
+        (Some("n"), Some(value), None) => p.set_noise(noise(value)?),
         (Some("b"), None, None) => p.set_bypass(!p.bypass()),
         (Some("q"), None, None) => return Ok(true),
-        _ => return Err("Use g <dB>, b ou q"),
+        _ => return Err("Use g <dB>, n <0 a 100>, b ou q"),
     }
     Ok(false)
 }
@@ -126,7 +141,9 @@ mod tests {
     fn commands() {
         let p = vozen_core::params::EngineParams::new();
         assert_eq!(control("g 6", &p), Ok(false));
-        for line in ["g NaN", "g 42", "g", "q 1", "b b"] {
+        assert_eq!(control("n 80", &p), Ok(false));
+        assert_eq!(p.noise(), 0.8);
+        for line in ["n 101", "n", "n NaN", "g NaN", "g 42", "g", "q 1", "b b"] {
             assert!(control(line, &p).is_err());
         }
         assert_eq!(p.gain_db(), 6.0);

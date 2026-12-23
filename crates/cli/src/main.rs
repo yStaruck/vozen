@@ -26,7 +26,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("Uso: vozen devices | run --input N --output N [--gain DB] | render in.wav out.wav --gain DB");
+            eprintln!("Uso: vozen devices | run --input N --output N [--gain DB] [--noise 0-100] | render in.wav out.wav --gain DB [--noise 0-100]");
             ExitCode::FAILURE
         }
     }
