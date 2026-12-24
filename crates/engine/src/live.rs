@@ -16,8 +16,27 @@ pub struct Meters {
     pub monitor_failed: Arc<AtomicBool>,
     /// Bits of a non-negative `f32`, which sort like the values.
     voice: AtomicU32,
+    /// Microphone, queue and output device, in microseconds.
+    delays: [AtomicU32; 3],
 }
 impl Meters {
+    /// Delay added by the devices and the queue, as reported by Windows. The voice
+    /// processing adds [`vozen_core::pipeline::LATENCY`] on top.
+    pub fn delay_ms(&self) -> f32 {
+        let total: u32 = self.delays.iter().map(|d| d.load(Order::Relaxed)).sum();
+        total as f32 / 1000.0
+    }
+    /// Smoothed, so the number on screen stays readable.
+    fn delay(&self, stage: usize, seconds: f64) {
+        let now = (seconds.clamp(0.0, 2.0) * 1e6) as u32;
+        let old = self.delays[stage].load(Order::Relaxed);
+        let next = if old == 0 {
+            now
+        } else {
+            old - old / 32 + now / 32
+        };
+        self.delays[stage].store(next, Order::Relaxed);
+    }
     /// Highest voice probability (0 to 1) since the last call.
     pub fn take_voice(&self) -> f32 {
         f32::from_bits(self.voice.swap(0, Order::Relaxed))
@@ -35,6 +54,8 @@ pub struct Input {
     /// From the microphone rate to 48 kHz, and from 48 kHz to the output rate.
     convert: [Option<Resampler>; 2],
     monitor: Option<Monitor>,
+    /// 1 when the voice goes out, 0 when muted, with a short ramp between.
+    open: f32,
 }
 
 /// Second output, to hear yourself. It gets silence while the switch is off.
@@ -58,6 +79,7 @@ impl Input {
             scratch: [0.0; BLOCK],
             convert: [None, None],
             monitor: None,
+            open: 1.0,
         }
     }
 
@@ -105,6 +127,13 @@ impl Input {
             let block = &mut self.scratch[..size];
             self.meters.input.publish(block);
             self.voice.process(block, &self.params);
+            let goal = if self.params.muted() { 0.0 } else { 1.0 };
+            if self.open != goal || goal == 0.0 {
+                for x in block.iter_mut() {
+                    self.open += (goal - self.open).clamp(-1.0 / 240.0, 1.0 / 240.0);
+                    *x *= self.open;
+                }
+            }
             self.meters.output.publish(block);
             let voice = self.voice.voice().max(0.0).to_bits();
             self.meters.voice.fetch_max(voice, Order::Relaxed);
@@ -200,7 +229,13 @@ pub mod windows {
         let channels = cfg.channels as usize;
         dev.build_input_stream(
             cfg,
-            move |data: &[T], _| input.feed(data, channels),
+            move |data: &[T], info: &cpal::InputCallbackInfo| {
+                let at = info.timestamp();
+                if let Some(d) = at.callback.duration_since(&at.capture) {
+                    input.meters.delay(0, d.as_secs_f64());
+                }
+                input.feed(data, channels)
+            },
             move |_| failed.store(true, Ordering::Relaxed),
             None,
         )
@@ -215,10 +250,16 @@ pub mod windows {
         failed: Arc<AtomicBool>,
     ) -> Result<Stream, String> {
         let channels = cfg.channels as usize;
+        let rate = f64::from(cfg.sample_rate.0);
         let mut prefill = Prefill::default();
         dev.build_output_stream(
             cfg,
-            move |data: &mut [T], _| {
+            move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
+                let at = info.timestamp();
+                if let Some(d) = at.playback.duration_since(&at.callback) {
+                    meters.delay(2, d.as_secs_f64());
+                }
+                meters.delay(1, rx.level().0 as f64 / rate);
                 let ready = render(&mut rx, data, channels);
                 prefill.observe(ready && !rx.skipped(), &meters);
             },
@@ -338,6 +379,39 @@ pub mod windows {
 mod tests {
     use super::*;
     use vozen_core::pipeline::LATENCY;
+
+    #[test]
+    fn mute_silences_every_output_and_comes_back() {
+        let (tx, mut rx) = crate::ring::pair(20000);
+        let p = Arc::new(EngineParams::new());
+        let mut input = Input::new(tx, p.clone(), Arc::default());
+        let mut take = |input: &mut Input, n: usize| {
+            input.feed(&vec![0.25f32; n], 1);
+            let mut out = vec![0.0f32; n];
+            render(&mut rx, &mut out, 1);
+            out
+        };
+        // Fill the queue up to the level the servo holds.
+        take(&mut input, 10000);
+        take(&mut input, 4800);
+        p.set_muted(true);
+        take(&mut input, 12000);
+        assert!(take(&mut input, 4800).iter().all(|&x| x == 0.0));
+        p.set_muted(false);
+        take(&mut input, 12000);
+        assert!(take(&mut input, 4800).iter().all(|&x| x > 0.2));
+    }
+
+    #[test]
+    fn delay_is_smoothed_and_never_absurd() {
+        let m = Meters::default();
+        m.delay(0, 0.010);
+        m.delay(1, 0.020);
+        assert!((m.delay_ms() - 30.0).abs() < 0.1);
+        m.delay(0, f64::MAX);
+        m.delay(1, -1.0);
+        assert!(m.delay_ms() < 100.0);
+    }
 
     #[test]
     fn gain_across_large_callback() {

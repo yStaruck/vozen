@@ -52,7 +52,7 @@
           <span class="brand-app">Estúdio de voz</span>
         </div>
         <div class="topbar-end">
-          <span id="latency" title="Atraso que o Vozen acrescenta. O Windows soma o dele."></span>
+          <span id="latency" title="Do microfone à saída, medido agora. O cabo virtual e o programa da chamada somam o deles."></span>
           <button id="ajustes" class="icone" type="button" aria-label="Configurações" title="Configurações (Ctrl+,)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg>
           </button>
@@ -200,6 +200,7 @@
           <span id="detail">Clique em Ligar para começar</span>
         </div>
         <div class="dock-end">
+          <button type="button" class="btn" id="mute" aria-pressed="false" title="Ctrl+Alt+M, com qualquer programa na frente" disabled>Calar</button>
           <div class="compare" role="group" aria-label="Comparar antes e depois">
             <button type="button" class="btn" id="before" aria-pressed="false">Antes</button>
             <button type="button" class="btn" id="after" aria-pressed="true">Depois</button>

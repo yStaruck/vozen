@@ -119,7 +119,7 @@ window.familia = (() => {
     const id = `cfg-${item.chave}`;
     const mudou = (valor) => { guardar(item.chave, valor); item.ao?.(valor); };
     if (item.tipo === "chave") {
-      const caixa = criar("input", { id, type: "checkbox", checked: Boolean(prefs[item.chave]) });
+      const caixa = criar("input", { id, type: "checkbox", checked: Boolean(prefs[item.chave] ?? item.padrao) });
       caixa.setAttribute("role", "switch");
       caixa.addEventListener("change", () => mudou(caixa.checked));
       return criar("label", { className: "switch" }, caixa, criar("span", { className: "track" }),
