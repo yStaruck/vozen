@@ -15,6 +15,8 @@ use vozen_engine::{
     live::{windows::open, Meters},
 };
 
+const PROCESSING_MS: f32 = vozen_core::pipeline::LATENCY as f32 / 48.0;
+
 #[derive(Default)]
 struct App {
     params: Arc<EngineParams>,
@@ -67,6 +69,9 @@ struct Levels {
     output: f32,
     voice: f32,
     gaps: usize,
+    /// Devices, queue and processing. The virtual cable adds its own on top.
+    delay_ms: f32,
+    muted: bool,
     alive: bool,
     monitor_failed: bool,
     focus_db: f32,
@@ -119,6 +124,8 @@ fn start(
     output: Choice,
     monitor: Option<Choice>,
 ) -> Result<(), String> {
+    // Pressing Ligar means wanting to be heard.
+    app.params.set_muted(false);
     let meters = Arc::<Meters>::default();
     let alive = Arc::new(());
     let (stop, stopped) = channel::<()>();
@@ -192,6 +199,30 @@ fn sound_settings() -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Works with any program in front. Discord already uses Ctrl+Shift+M.
+const MUTE: &str = "ctrl+alt+m";
+
+/// Turns the global shortcut on or off. Another program may already own it.
+#[tauri::command]
+fn mute_shortcut(app: tauri::AppHandle, on: bool) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let keys = app.global_shortcut();
+    if keys.is_registered(MUTE) == on {
+        return Ok(());
+    }
+    if on {
+        keys.register(MUTE)
+    } else {
+        keys.unregister(MUTE)
+    }
+    .map_err(|_| "Outro programa já usa Ctrl+Alt+M.".into())
+}
+
+#[tauri::command]
+fn mute(app: State<App>, on: bool) {
+    app.params.set_muted(on);
+}
+
 #[tauri::command]
 fn stop(app: State<App>) {
     *app.running.lock().unwrap_or_else(PoisonError::into_inner) = None;
@@ -206,6 +237,8 @@ fn levels(app: State<App>) -> Option<Levels> {
         output: r.meters.output.take().peak_db,
         voice: r.meters.take_voice(),
         gaps: r.meters.xruns(),
+        delay_ms: r.meters.delay_ms() + PROCESSING_MS,
+        muted: app.params.muted(),
         monitor_failed: r
             .meters
             .monitor_failed
@@ -259,6 +292,19 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _, event| {
+                    let state = tauri::Manager::state::<App>(app);
+                    let running = state.running.lock().unwrap_or_else(PoisonError::into_inner);
+                    if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed
+                        && running.is_some()
+                    {
+                        state.params.set_muted(!state.params.muted());
+                    }
+                })
+                .build(),
+        )
         .manage(App::default())
         .setup(|app| Ok(janela::setup(app, (1200.0, 780.0), (400.0, 520.0))?))
         .invoke_handler(tauri::generate_handler![
@@ -267,6 +313,8 @@ fn main() {
             calibrate,
             start,
             stop,
+            mute,
+            mute_shortcut,
             levels,
             sound_settings,
             janela::window_prefs

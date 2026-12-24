@@ -4,6 +4,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Não lançado]
 
+## [0.1.0-beta.1] - 2026-12-24
+
+Primeiro instalador público, por usuário e sem pedir administrador. Ainda sem assinatura digital.
+
+### Adicionado em 24/12
+- **Calar**: botão e atalho global Ctrl+Alt+M, com rampa curta para não estalar. O atalho pode ser desligado nas Configurações.
+- O atraso mostrado agora é medido do microfone à saída. Antes a tela dizia 20 ms, que é só o tratamento.
+
 ### Corrigido em 24/12
 - Com "Antes" ligado, a tela dizia que os outros ouviam a voz tratada. Eles ouvem a voz sem tratamento, e agora o texto diz isso.
 - O aviso "O som falhou" não aparece mais por causa do tropeço normal de ligar.

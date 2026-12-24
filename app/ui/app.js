@@ -59,6 +59,8 @@ let voiceUntil = 0;
 let gaps = 0;
 let gapsUntil = 0;
 let startedAt = 0;
+let muted = false;
+let delayMs = 0;
 let calibrating = false;
 let phonesOpen = null;
 let session = 0;
@@ -118,8 +120,10 @@ function paintState() {
         ? "Calibrado. Refaça se mudar o microfone de lugar."
         : "Sem calibrar, o Vozen vai aprendendo enquanto você fala.";
   }
-  const extra = lastEffectMs > 0.5 ? ` + ${Math.round(lastEffectMs)} ms do efeito` : "";
-  $("latency").textContent = `Atraso: 20 ms${extra}`;
+  $("latency").textContent = running && delayMs ? `Atraso: ${Math.round((delayMs + lastEffectMs) / 5) * 5} ms` : "";
+  $("mute").disabled = !running;
+  $("mute").setAttribute("aria-pressed", muted);
+  $("mute").textContent = muted ? "Voltar a falar" : "Calar";
 }
 
 function pickPreset([id, , , , values]) {
@@ -220,7 +224,8 @@ function show(on) {
     history.length = 0;
     draw();
     chips(false, 0);
-    lastEffectMs = 0;
+    lastEffectMs = delayMs = 0;
+    muted = false;
     calibrating = false;
     $("calibrate").disabled = false;
     $("calib-bar").hidden = true;
@@ -325,15 +330,18 @@ async function watch(id) {
   if (l.voice >= 0.5) voiceUntil = now + 400;
   chips(now < voiceUntil, l.focus_db);
   calibration(l);
-  if (Math.abs(l.effect_ms - lastEffectMs) >= 3) {
+  if (Math.abs(l.effect_ms - lastEffectMs) >= 3 || Math.abs(l.delay_ms - delayMs) >= 5 || l.muted !== muted) {
     lastEffectMs = l.effect_ms;
+    delayMs = l.delay_ms;
+    muted = l.muted;
     paintState();
   }
   // Devices stumble while they open: a gap in the first moments is not worth a warning.
   if (l.gaps > gaps && now - startedAt > 1500) gapsUntil = now + 4000;
   gaps = l.gaps;
-  const state = before ? "Som original" : "Ligado";
+  const state = muted ? "Microfone calado" : before ? "Som original" : "Ligado";
   if (now < gapsUntil) tell(state, "O som falhou. Feche programas pesados se continuar.", true);
+  else if (muted) tell(state, "Ninguém ouve você. Ctrl+Alt+M volta a falar.", true);
   else if (held.in > -3) tell(state, "Sua voz está estourando. Diminua o volume do microfone.", true);
   else if (l.monitor_failed) tell(state, "Retorno desligado. Confira o fone em Aparelhos.", true);
   else if ($("monitor").checked) tell(state, "Você está se ouvindo. Sem fones pode dar apito.", true);
@@ -392,6 +400,14 @@ async function reopen() {
     await stop();
     await start();
   });
+}
+
+async function shortcut() {
+  try {
+    await invoke("mute_shortcut", { on: familia.prefs().atalhoCalar !== false });
+  } catch (e) {
+    tell($("state").textContent, String(e), true);
+  }
 }
 
 buildPresets();
@@ -460,6 +476,7 @@ $("forget").addEventListener("click", () => {
   paintState();
   apply();
 });
+$("mute").addEventListener("click", () => invoke("mute", { on: !muted }));
 $("refresh").addEventListener("click", refresh);
 $("sound").addEventListener("click", () => invoke("sound_settings"));
 // Back from the Windows sound page: the notice goes away by itself.
@@ -469,6 +486,10 @@ window.addEventListener("resize", draw);
 familia.iniciar({
   nome: "Vozen",
   grupos: [
+    {
+      titulo: "Atalho",
+      itens: [{ tipo: "chave", chave: "atalhoCalar", nome: "Calar com Ctrl+Alt+M", dica: "Funciona com o jogo ou a chamada na frente", padrao: true, ao: shortcut }],
+    },
     {
       titulo: "Ao abrir",
       itens: [{ tipo: "chave", chave: "ligarAoAbrir", nome: "Ligar a voz sozinho", dica: "Usa o último microfone e a última saída" }],
@@ -484,6 +505,7 @@ draw();
 // A page reload leaves the engine running with a window that says it is off.
 invoke("stop")
   .then(refresh)
+  .then(shortcut)
   .then(() => {
     // Only with devices chosen before: never sends the voice to a guessed output.
     const known = saved.input && saved.output && chosen("input")?.name === saved.input && chosen("output")?.name === saved.output;

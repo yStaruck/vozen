@@ -57,6 +57,7 @@ pub struct EngineParams {
     /// Negative infinity means off.
     gate_db: AtomicF32,
     bypass: AtomicBool,
+    muted: AtomicBool,
     focus: AtomicF32,
     /// NaN while not calibrated.
     voice_ref: AtomicF32,
@@ -82,6 +83,7 @@ impl Default for EngineParams {
             noise: AtomicF32::new(0.0),
             gate_db: AtomicF32::new(f32::NEG_INFINITY),
             bypass: AtomicBool::new(false),
+            muted: AtomicBool::new(false),
             focus: AtomicF32::default(),
             voice_ref: AtomicF32::new(f32::NAN),
             calibration_request: AtomicU32::new(0),
@@ -269,6 +271,15 @@ impl EngineParams {
 
     pub fn set_monitor(&self, on: bool) {
         self.monitor.store(on, Ordering::Relaxed);
+    }
+
+    /// Whether the outputs get silence, with the engine still running.
+    pub fn muted(&self) -> bool {
+        self.muted.load(Ordering::Relaxed)
+    }
+
+    pub fn set_muted(&self, on: bool) {
+        self.muted.store(on, Ordering::Relaxed);
     }
 
     pub fn bypass(&self) -> bool {

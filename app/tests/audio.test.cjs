@@ -53,6 +53,21 @@ test("com Antes ligado, a tela não diz que a voz vai tratada", async () => {
   assert.equal(get("detail").textContent, "Os outros ouvem a voz tratada");
 });
 
+test("calar pelo atalho aparece na tela, e o atraso mostrado é o medido", async () => {
+  const { get, tick, levels, calls } = await studio({ input: "Mic", output: "Cabo" });
+  assert.ok(calls.includes("mute_shortcut"));
+  Object.assign(levels, { delay_ms: 63, effect_ms: 0, muted: false });
+  await tick();
+  assert.equal(get("latency").textContent, "Atraso: 65 ms");
+  assert.equal(get("mute").disabled, false);
+  levels.muted = true;
+  await tick();
+  assert.equal(get("state").textContent, "Microfone calado");
+  assert.equal(get("mute").textContent, "Voltar a falar");
+  get("mute").click();
+  assert.ok(calls.includes("mute"));
+});
+
 test("tropeço ao abrir não vira aviso; falha depois disso vira", async () => {
   const { get, tick, levels, clock } = await studio({ input: "Mic", output: "Cabo" });
   clock.now = 500;

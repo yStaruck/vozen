@@ -1,0 +1,29 @@
+Contrato de uso do Vozen
+Versão 1.0, dezembro de 2026. Titular: yStaruck.
+
+Ao instalar ou usar o Vozen, você concorda com estes termos. Se não concordar, não instale.
+
+1. O que você pode fazer
+Instalar e usar o Vozen de graça, em casa ou no trabalho, em quantos computadores quiser. Suas
+gravações, chamadas e transmissões são suas.
+
+2. O que não é permitido
+Redistribuir, hospedar, revender ou alugar o instalador ou os arquivos do programa. Modificar o
+programa, exceto no que a lei brasileira permitir. Usar a voz alterada para enganar, ameaçar ou se
+passar por outra pessoa. A fonte oficial é a página de Releases em github.com/yStaruck/vozen.
+
+3. Dados
+O som é tratado no seu computador e não é gravado nem enviado pelo Vozen. Não há conta, telemetria
+nem servidor. O programa que recebe a voz, como o de chamadas, segue as próprias regras.
+
+4. Versão prévia e responsabilidade
+Esta é uma versão prévia, oferecida como está. Suba o volume aos poucos: som alto demais pode
+prejudicar a audição e o equipamento. No limite permitido pela lei, o titular não responde por
+danos indiretos. Direitos do consumidor previstos em lei não são afetados.
+
+5. Programas e bibliotecas de terceiros
+O VB-Cable é instalado por você e segue a licença da VB-Audio. As bibliotecas usadas pelo Vozen
+seguem as próprias licenças, reunidas em TERCEIROS.txt, na pasta do programa.
+
+6. Lei
+Vale a lei brasileira.

@@ -1,0 +1,22 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "yStaruck",
+    "copyright": "© 2026 yStaruck",
+    "shortDescription": "Estúdio de voz para o microfone",
+    "resources": { "TERCEIROS.txt": "TERCEIROS.txt", "EULA.txt": "EULA.txt" },
+    "licenseFile": "EULA.txt",
+    "windows": {
+      "allowDowngrades": false,
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["PortugueseBR"],
+        "compression": "lzma",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "startMenuFolder": "Vozen"
+      }
+    }
+  }
+}
