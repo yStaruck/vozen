@@ -4,6 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Não lançado]
 
+### Corrigido em 24/12
+- Com "Antes" ligado, a tela dizia que os outros ouviam a voz tratada. Eles ouvem a voz sem tratamento, e agora o texto diz isso.
+- O aviso "O som falhou" não aparece mais por causa do tropeço normal de ligar.
+- Abrir o Vozen de novo agora traz a janela já aberta para a frente. Antes, duas cópias mandavam a voz juntas para a mesma saída.
+- Amostras inválidas (NaN, infinito ou enormes) de um WAV estragado ou de um microfone virtual não derrubam mais o programa.
+
 ### Adicionado em 23/12
 - Pausas mais limpas: o chiado constante, que o RNNoise quase não tira, cai mais 15 dB entre as palavras, sem aumentar o atraso.
 - Configurações (Ctrl+,): ligar sozinho ao abrir, tamanho da interface, janela na frente, animação de abertura e voltar ao padrão.

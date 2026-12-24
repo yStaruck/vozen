@@ -252,6 +252,13 @@ fn timeout_rejects_late_open_and_preserves_replacement() {
 
 fn main() {
     tauri::Builder::default()
+        // First plugin: a second copy would send the voice to the same output twice.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .manage(App::default())
         .setup(|app| Ok(janela::setup(app, (1200.0, 780.0), (400.0, 520.0))?))
         .invoke_handler(tauri::generate_handler![

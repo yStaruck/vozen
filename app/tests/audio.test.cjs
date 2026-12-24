@@ -9,7 +9,7 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));
 const noop = () => {};
 
 async function studio(saved = {}, inputs = ["Mic"], outputs = ["Cabo", "Fone"]) {
-  const calls = [], timers = [], elements = {};
+  const calls = [], timers = [], elements = {}, clock = { now: 0 };
   const element = () => ({
     style: { setProperty: noop }, classList: { toggle: noop }, dataset: {},
     append: noop, setAttribute: noop, checked: false, options: [],
@@ -19,7 +19,7 @@ async function studio(saved = {}, inputs = ["Mic"], outputs = ["Cabo", "Fone"]) 
     getContext: () => ({ setTransform: noop, clearRect: noop, fillRect: noop }),
   });
   const get = (id) => elements[id] ??= element();
-  const levels = { alive: true, input: -30, output: -30 };
+  const levels = { alive: true, input: -30, output: -30, gaps: 0 };
   const starts = [];
   async function invoke(cmd, args) {
     calls.push(cmd);
@@ -34,12 +34,36 @@ async function studio(saved = {}, inputs = ["Mic"], outputs = ["Cabo", "Fone"]) 
     localStorage: { getItem: () => JSON.stringify(saved), setItem: (_, s) => Object.assign(saved, JSON.parse(s)) },
     familia: { iniciar: noop, prefs: () => ({ ligarAoAbrir: true }) },
     getComputedStyle: () => ({ getPropertyValue: noop }),
-    performance, setTimeout: (fn) => timers.push(fn),
+    performance: { now: () => clock.now }, setTimeout: (fn) => timers.push(fn),
   });
   vm.runInContext(source, ui);
   await flush();
-  return { get, calls, timers, levels, starts };
+  const tick = () => Promise.all(timers.splice(0).map((fn) => fn()));
+  return { get, calls, timers, levels, starts, clock, tick };
 }
+
+test("com Antes ligado, a tela não diz que a voz vai tratada", async () => {
+  const { get, tick } = await studio({ input: "Mic", output: "Cabo" });
+  get("before").click();
+  await tick();
+  assert.equal(get("state").textContent, "Som original");
+  assert.equal(get("detail").textContent, "Os outros ouvem sua voz sem tratamento");
+  get("after").click();
+  await tick();
+  assert.equal(get("detail").textContent, "Os outros ouvem a voz tratada");
+});
+
+test("tropeço ao abrir não vira aviso; falha depois disso vira", async () => {
+  const { get, tick, levels, clock } = await studio({ input: "Mic", output: "Cabo" });
+  clock.now = 500;
+  levels.gaps = 1;
+  await tick();
+  assert.equal(get("detail").textContent, "Os outros ouvem a voz tratada");
+  clock.now = 3000;
+  levels.gaps = 2;
+  await tick();
+  assert.match(get("detail").textContent, /O som falhou/);
+});
 
 test("nomes repetidos exigem escolha, inclusive no cabo", async () => {
   const { get, calls } = await studio({ input: "Mic", output: "Cabo" }, ["Mic", "Mic"], ["Cabo", "Cabo"]);
