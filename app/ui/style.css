@@ -365,7 +365,7 @@ body:not(.pads-view) .in-pads,
 
 .pad-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
   gap: var(--s3);
 }
 
@@ -427,7 +427,6 @@ body:not(.pads-view) .in-pads,
 
 .tile-name {
   overflow: hidden;
-  padding-right: 52px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

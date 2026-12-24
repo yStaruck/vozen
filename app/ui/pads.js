@@ -150,7 +150,7 @@ function card(sound) {
   name.textContent = sound.name;
   const info = document.createElement("span");
   info.className = "tile-info";
-  info.textContent = clock(sound.end - sound.start) + (sound.repeat ? ", repete" : "");
+  info.textContent = clock(sound.end - sound.start) + (sound.repeat ? " ↻" : "");
   if (sound.hotkey) {
     const key = document.createElement("kbd");
     key.textContent = keyLabel(sound.hotkey);
@@ -475,6 +475,7 @@ async function openEditor(id) {
   for (const side of ["start", "end"]) $(`cut-${side}`).max = editing.duration;
   removeAsk(false);
   editor.showModal();
+  editor.querySelector(".ajustes-corpo").scrollTop = 0;
   $("pad-listen").focus();
   paintEditor();
   wave = await invoke("pads_wave", { id, slices: 600 });

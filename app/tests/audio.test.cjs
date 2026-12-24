@@ -8,7 +8,7 @@ const source = readFileSync(require.resolve("../ui/app.js"), "utf8");
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const noop = () => {};
 
-async function studio(saved = {}, inputs = ["Mic"], outputs = ["Cabo", "Fone"]) {
+async function studio(saved = {}, inputs = ["Mic"], outputs = ["Cabo", "Fone"], devices = {}, answers = {}) {
   const calls = [], timers = [], elements = {}, clock = { now: 0 };
   const element = () => ({
     style: { setProperty: noop }, classList: { toggle: noop }, dataset: {},
@@ -24,7 +24,8 @@ async function studio(saved = {}, inputs = ["Mic"], outputs = ["Cabo", "Fone"]) 
   async function invoke(cmd, args) {
     calls.push(cmd);
     if (cmd === "start") starts.push(args);
-    if (cmd === "list_devices") return { inputs, outputs, cable: 0 };
+    if (cmd === "list_devices") return { inputs, outputs, cable: 0, ...devices };
+    if (answers[cmd]) return answers[cmd](args);
     if (cmd === "levels") return levels;
   }
   const ui = vm.createContext({
@@ -39,7 +40,7 @@ async function studio(saved = {}, inputs = ["Mic"], outputs = ["Cabo", "Fone"]) 
   vm.runInContext(source, ui);
   await flush();
   const tick = () => Promise.all(timers.splice(0).map((fn) => fn()));
-  return { get, calls, timers, levels, starts, clock, tick };
+  return { ui, get, calls, timers, levels, starts, clock, tick };
 }
 
 test("com Antes ligado, a tela não diz que a voz vai tratada", async () => {
@@ -129,4 +130,42 @@ test("troca de fone cancela calibração e leva só um ciclo de leitura adiante"
   assert.deepEqual(calls, ["levels", "apply"]);
   assert.equal(get("monitor").checked, false);
   assert.equal(get("state").textContent, "Ligado");
+});
+
+test("cabo desativado mostra Ativar o cabo, e não que falta instalar", async () => {
+  const devices = { cable: null, cable_off: true };
+  const { get, calls } = await studio({}, ["Mic"], ["Fone"], devices, {
+    enable_cable: () => Object.assign(devices, { cable: 0, cable_off: false }),
+  });
+  assert.equal(get("cable-off").hidden, false);
+  assert.equal(get("cable").hidden, true);
+  await get("enable-cable").click();
+  await flush();
+  assert.ok(calls.includes("enable_cable"));
+  assert.equal(get("cable-off").hidden, true);
+});
+
+test("se o Windows recusar a ativação, a tela mostra o caminho manual", async () => {
+  const { get, calls } = await studio({}, ["Mic"], ["Fone"], { cable: null, cable_off: true }, {
+    enable_cable: () => { throw "Não deu"; },
+  });
+  await get("enable-cable").click();
+  await flush();
+  assert.equal(get("cable-manual").hidden, false);
+  get("sound-panel").click();
+  assert.ok(calls.includes("sound_settings"));
+});
+
+test("sem cabo nenhum, a tela pede a instalação", async () => {
+  const { get } = await studio({}, ["Mic"], ["Fone"], { cable: null, cable_off: false });
+  assert.equal(get("cable").hidden, false);
+  assert.equal(get("cable-off").hidden, true);
+});
+
+test("o fone começa na saída padrão do Windows, nunca no cabo", async () => {
+  const outputs = ["Cabo", "Fone"];
+  assert.equal((await studio({}, ["Mic"], outputs, { default_output: 1 })).get("phones").value, "1");
+  assert.notEqual((await studio({}, ["Mic"], outputs, { default_output: 0 })).get("phones").value, "0");
+  const chosen = await studio({ phones: "" }, ["Mic"], outputs, { default_output: 1 });
+  assert.notEqual(chosen.get("phones").value, "1", "quem escolheu Nenhum fica sem fone");
 });

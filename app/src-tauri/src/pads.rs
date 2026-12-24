@@ -64,7 +64,11 @@ pub struct Sound {
 fn outline(samples: &[i16], slices: usize) -> Vec<u8> {
     let slices = slices.min(samples.len());
     let edge = |i: usize| i * samples.len() / slices;
-    let peak = |i| samples[edge(i)..edge(i + 1)].iter().map(|s| s.unsigned_abs());
+    let peak = |i| {
+        samples[edge(i)..edge(i + 1)]
+            .iter()
+            .map(|s| s.unsigned_abs())
+    };
     (0..slices)
         .map(|i| (peak(i).max().unwrap_or(0) / 129).min(255) as u8)
         .collect()

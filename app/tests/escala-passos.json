@@ -1,8 +1,12 @@
 {
   "antes": "document.getElementById('abertura')?.remove()",
   "passos": [
-    { "nome": "inicio", "js": "document.querySelector('.ajustes').close(); document.getElementById('studio').open = true; document.getElementById('intensity-box').hidden = false" },
+    { "nome": "inicio", "js": "document.querySelectorAll('dialog[open]').forEach((d) => d.close()); document.getElementById('view-voice').click(); document.getElementById('studio').open = true; document.getElementById('intensity-box').hidden = false" },
     { "nome": "fim-dos-ajustes", "js": "document.querySelector('.settings-col').scrollTo(0, 99999); document.querySelector('.app').scrollTo(0, 99999)" },
-    { "nome": "configuracoes", "js": "document.querySelector('.app').scrollTo(0, 0); document.getElementById('ajustes').click()" }
+    { "nome": "configuracoes", "js": "document.querySelector('.app').scrollTo(0, 0); document.getElementById('ajustes').click()" },
+    { "nome": "sons", "js": "document.querySelectorAll('dialog[open]').forEach((d) => d.close()); document.getElementById('view-pads').click()" },
+    { "nome": "fim-dos-sons", "js": "document.querySelector('.app').scrollTo(0, 99999)" },
+    { "nome": "editar-som", "js": "document.querySelector('.app').scrollTo(0, 0); document.querySelector('.tile-edit').click()" },
+    { "nome": "fim-da-edicao", "js": "document.querySelector('#editor .ajustes-corpo').scrollTo(0, 99999)" }
   ]
 }
