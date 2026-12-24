@@ -43,6 +43,16 @@ impl Pipeline {
     }
 
     pub fn process(&mut self, block: &mut [f32], params: &EngineParams) {
+        self.process_with(block, params, |_| {});
+    }
+
+    /// `mix` receives the treated voice right before the limiter and may add to it.
+    pub fn process_with(
+        &mut self,
+        block: &mut [f32],
+        params: &EngineParams,
+        mix: impl FnOnce(&mut [f32]),
+    ) {
         // A broken WAV or virtual device can send NaN, infinity or huge values, which make
         // the FFT inside RNNoise hit undefined behavior. 8.0 is 18 dB above full scale.
         for x in block.iter_mut() {
@@ -77,7 +87,7 @@ impl Pipeline {
         };
         self.effects.process(block, effect, params.intensity());
         params.publish_effect_delay(self.effects.delay());
-        self.chain.process(block, params);
+        self.chain.process_with(block, params, mix);
     }
 
     /// Highest voice probability (0 to 1) among the frames that ended in the last block.

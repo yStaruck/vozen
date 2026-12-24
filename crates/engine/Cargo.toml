@@ -25,4 +25,6 @@ features = [
 
 [dependencies]
 rtrb = "0.3"
+# Pure Rust decoders for the soundpad (MPL-2.0, used without changes).
+symphonia = { version = "0.6", default-features = false, features = ["flac", "id3v1", "id3v2", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"] }
 vozen-core = { version = "0.0.1", path = "../core" }

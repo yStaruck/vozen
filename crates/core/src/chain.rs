@@ -21,6 +21,16 @@ impl VoiceChain {
     }
 
     pub fn process(&mut self, block: &mut [f32], params: &EngineParams) {
+        self.process_with(block, params, |_| {});
+    }
+
+    /// `mix` runs between the gain and the limiter: what it adds is limited with the voice.
+    pub fn process_with(
+        &mut self,
+        block: &mut [f32],
+        params: &EngineParams,
+        mix: impl FnOnce(&mut [f32]),
+    ) {
         let bypass = params.bypass();
         let db = if bypass { 0.0 } else { params.gain_db() };
         if db != self.target_db {
@@ -33,6 +43,7 @@ impl VoiceChain {
             self.ceiling_db = ceiling;
         }
         self.gain.process(block);
+        mix(block);
         self.limiter.process(block);
     }
 }

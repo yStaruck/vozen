@@ -1,9 +1,10 @@
 use crate::{
     convert::{mono, Sample},
+    pad::Mixer,
     ring::{Capture, Playback},
 };
 use std::sync::Arc;
-use vozen_core::{params::EngineParams, pipeline::Pipeline, resample::Resampler};
+use vozen_core::{limiter::Limiter, params::EngineParams, pipeline::Pipeline, resample::Resampler};
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering as Order};
 use vozen_core::meter_bus::MeterBus;
@@ -55,6 +56,9 @@ pub struct Input {
     /// From the microphone rate to 48 kHz, and from 48 kHz to the output rate.
     convert: [Option<Resampler>; 2],
     monitor: Option<Monitor>,
+    pad: Option<Mixer>,
+    /// What the user hears: own voice (if switched on) and the sounds.
+    me: [f32; BLOCK],
     /// 1 when the voice goes out, 0 when muted, with a short ramp between.
     open: f32,
 }
@@ -64,6 +68,18 @@ struct Monitor {
     tx: Capture,
     convert: Option<Resampler>,
     level: f32,
+    limiter: Limiter,
+}
+
+impl Monitor {
+    fn new(tx: Capture, rate: u32) -> Result<Self, String> {
+        Ok(Self {
+            tx,
+            convert: crate::rate::converter(crate::rate::RATE, rate)?,
+            level: 0.0,
+            limiter: Limiter::new(vozen_core::params::DEFAULT_CEILING_DB, 50.0, 48000.0),
+        })
+    }
 }
 
 const BLOCK: usize = 512;
@@ -80,6 +96,8 @@ impl Input {
             scratch: [0.0; BLOCK],
             convert: [None, None],
             monitor: None,
+            pad: None,
+            me: [0.0; BLOCK],
             open: 1.0,
         }
     }
@@ -93,13 +111,15 @@ impl Input {
         Ok(self)
     }
 
+    /// Mix the soundpad into what the others and the user hear.
+    pub fn with_pad(mut self, pad: Mixer) -> Self {
+        self.pad = Some(pad);
+        self
+    }
+
     /// Also send the treated voice to a second device running at `rate`.
     pub fn with_monitor(mut self, tx: Capture, rate: u32) -> Result<Self, String> {
-        self.monitor = Some(Monitor {
-            tx,
-            convert: crate::rate::converter(crate::rate::RATE, rate)?,
-            level: 0.0,
-        });
+        self.monitor = Some(Monitor::new(tx, rate)?);
         Ok(self)
     }
 
@@ -127,26 +147,44 @@ impl Input {
             }
             let block = &mut self.scratch[..size];
             self.meters.input.publish(block);
-            self.voice.process(block, &self.params);
-            let goal = if self.params.muted() { 0.0 } else { 1.0 };
-            if self.open != goal || goal == 0.0 {
-                for x in block.iter_mut() {
-                    self.open += (goal - self.open).clamp(-1.0 / 240.0, 1.0 / 240.0);
-                    *x *= self.open;
+            let mut monitor = self
+                .monitor
+                .as_mut()
+                .filter(|_| !self.meters.monitor_failed.load(Order::Relaxed));
+            let me = &mut self.me[..size];
+            let (pad, open, params) = (&mut self.pad, &mut self.open, &self.params);
+            self.voice.process_with(block, params, |voice| {
+                if let Some(pad) = pad {
+                    pad.record(voice);
                 }
-            }
+                // Mute is only for the voice: the sounds have their own stop and volume.
+                let goal = if params.muted() { 0.0 } else { 1.0 };
+                if *open != goal || goal == 0.0 {
+                    for x in voice.iter_mut() {
+                        *open += (goal - *open).clamp(-1.0 / 240.0, 1.0 / 240.0);
+                        *x *= *open;
+                    }
+                }
+                let goal = if params.monitor() { 1.0 } else { 0.0 };
+                match &mut monitor {
+                    Some(m) => {
+                        for (y, x) in me.iter_mut().zip(voice.iter()) {
+                            m.level += (goal - m.level).clamp(-1.0 / 960.0, 1.0 / 960.0);
+                            *y = x * m.level;
+                        }
+                    }
+                    None => me.fill(0.0),
+                }
+                if let Some(pad) = pad {
+                    pad.mix(voice, me);
+                }
+            });
             self.meters.output.publish(block);
             let voice = self.voice.voice().max(0.0).to_bits();
             self.meters.voice.fetch_max(voice, Order::Relaxed);
-            if let Some(m) = self
-                .monitor
-                .as_mut()
-                .filter(|_| !self.meters.monitor_failed.load(Order::Relaxed))
-            {
-                let goal = if self.params.monitor() { 1.0 } else { 0.0 };
-                for &x in block.iter() {
-                    m.level += (goal - m.level).clamp(-1.0 / 960.0, 1.0 / 960.0);
-                    let y = x * m.level;
+            if let Some(m) = monitor {
+                m.limiter.process(me);
+                for &y in me.iter() {
                     // A full monitor queue only drops monitor samples.
                     match &mut m.convert {
                         Some(r) => r.push(y, |z| {
@@ -276,6 +314,7 @@ pub mod windows {
         monitor: Option<(usize, &String)>,
         params: Arc<EngineParams>,
         meters: Arc<Meters>,
+        pad: Mixer,
         cancelled: impl Fn() -> bool,
     ) -> Result<Session, String> {
         let host = cpal::default_host();
@@ -295,7 +334,9 @@ pub mod windows {
         let b = sink.default_output_config().map_err(|e| e.to_string())?;
         let (from, to) = (a.sample_rate().0, b.sample_rate().0);
         let (tx, rx) = crate::ring::live(QUEUE, to);
-        let mut source = Input::new(tx, params, meters.clone()).with_rates(from, to)?;
+        let mut source = Input::new(tx, params, meters.clone())
+            .with_rates(from, to)?
+            .with_pad(pad);
         let failed = Arc::new(AtomicBool::new(false));
         // Same device as the main output would play the voice twice.
         let monitor_failed = meters.monitor_failed.clone();
@@ -309,7 +350,7 @@ pub mod windows {
             let c = phones.default_output_config().map_err(|e| e.to_string())?;
             let rate = c.sample_rate().0;
             let (tx, rx) = crate::ring::live(QUEUE, rate);
-            let convert = crate::rate::converter(crate::rate::RATE, rate)?;
+            let route = Monitor::new(tx, rate)?;
             // Its own counters: gaps in the phones are not gaps in what others hear.
             let quiet = Arc::<Meters>::default();
             let stream = match c.sample_format() {
@@ -324,14 +365,7 @@ pub mod windows {
                 }
                 _ => return Err("Formato do fone incompatível".into()),
             }?;
-            Ok((
-                stream,
-                Monitor {
-                    tx,
-                    convert,
-                    level: 0.0,
-                },
-            ))
+            Ok((stream, route))
         };
         let monitor_stream =
             monitor
@@ -401,6 +435,44 @@ mod tests {
         p.set_muted(false);
         take(&mut input, 12000);
         assert!(take(&mut input, 4800).iter().all(|&x| x > 0.2));
+    }
+
+    #[test]
+    fn sounds_skip_the_gate_survive_mute_and_stay_under_the_ceiling() {
+        use crate::pad::{pair, Clip, PadParams};
+        let p = Arc::new(EngineParams::new());
+        // Everything that would erase a sound mixed in too early.
+        p.set_noise(1.0);
+        p.set_gate_db(Some(-20.0));
+        p.set_focus(1.0);
+        p.set_muted(true);
+        let pads = Arc::new(PadParams::default());
+        pads.set(1.0, 0.25, 0.0);
+        let (mut remote, mixer) = pair(pads.clone());
+        let (tx, mut rx) = crate::ring::pair(200_000);
+        let (phone_tx, mut phone) = crate::ring::pair(200_000);
+        let mut input = Input::new(tx, p.clone(), Arc::default())
+            .with_monitor(phone_tx, 48000)
+            .unwrap()
+            .with_pad(mixer);
+        let tone = vozen_core::testsig::sine(1000.0, 0.5, 48000.0, 480_000);
+        let sound: Arc<[i16]> = tone.iter().map(|x| crate::sound::to_i16(*x)).collect();
+        let clip = |gain| Clip::new(sound.clone(), [0, 480_000], [0, 0], gain, false).unwrap();
+        remote.play(1, clip(1.0), false);
+        input.feed(&vec![0.0f32; 100_800], 1);
+        let mut out = vec![0.0f32; 96_000];
+        render(&mut rx, &mut out, 1);
+        let level =
+            |x: &[f32]| vozen_core::testsig::goertzel_db(&x[48_000..52_800], 1000.0, 48000.0);
+        assert!((level(&out) + 6.02).abs() < 0.1, "{}", level(&out));
+        render(&mut phone, &mut out, 1);
+        assert!((level(&out) + 18.06).abs() < 0.1, "{}", level(&out));
+        // Voice and a sound far too loud together: the limiter still holds the ceiling.
+        remote.play(2, clip(8.0), false);
+        input.feed(&vec![0.9f32; 90_000], 1);
+        render(&mut rx, &mut out, 1);
+        let ceiling = vozen_core::dsp::db_to_linear(-1.0) + 1e-4;
+        assert!(out.iter().all(|x| x.abs() <= ceiling));
     }
 
     #[test]

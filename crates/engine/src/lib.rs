@@ -3,5 +3,7 @@ pub mod cable;
 pub mod convert;
 pub mod devices;
 pub mod live;
+pub mod pad;
 pub mod rate;
 pub mod ring;
+pub mod sound;
