@@ -11,6 +11,8 @@
 
 Prévia gratuita · Windows 10 e 11 · sem conta e sem telemetria
 
+<sub>O instalador atual é o 0.1.0-beta.1. A tela Sons, o botão que ativa o cabo e a janela nova estão no código e chegam no próximo.</sub>
+
 <img src="docs/img/estudio.webp" alt="Tela Voz: predefinições à esquerda, o que o microfone ouve e o que os outros ouvem no centro, aparelhos e foco na voz à direita" width="100%">
 
 ## Voz
