@@ -314,7 +314,7 @@ pub mod windows {
         monitor: Option<(usize, &String)>,
         params: Arc<EngineParams>,
         meters: Arc<Meters>,
-        pad: Mixer,
+        pad: Option<Mixer>,
         cancelled: impl Fn() -> bool,
     ) -> Result<Session, String> {
         let host = cpal::default_host();
@@ -334,9 +334,8 @@ pub mod windows {
         let b = sink.default_output_config().map_err(|e| e.to_string())?;
         let (from, to) = (a.sample_rate().0, b.sample_rate().0);
         let (tx, rx) = crate::ring::live(QUEUE, to);
-        let mut source = Input::new(tx, params, meters.clone())
-            .with_rates(from, to)?
-            .with_pad(pad);
+        let mut source = Input::new(tx, params, meters.clone()).with_rates(from, to)?;
+        source.pad = pad;
         let failed = Arc::new(AtomicBool::new(false));
         // Same device as the main output would play the voice twice.
         let monitor_failed = meters.monitor_failed.clone();
