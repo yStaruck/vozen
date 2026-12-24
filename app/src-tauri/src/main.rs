@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Window for the engine. Every command here runs outside the audio threads.
 mod janela;
+mod pads;
 
 use serde::{Deserialize, Serialize};
 use std::sync::{
@@ -40,6 +41,8 @@ struct Devices {
     cable_off: bool,
     /// The cable installer makes itself the default output: the PC goes silent.
     cable_is_default: bool,
+    /// Where the user hears the PC: the first guess for the phones.
+    default_output: Option<usize>,
 }
 
 /// A device as the window saw it: the name guards against a list that changed meanwhile.
@@ -74,6 +77,9 @@ struct Levels {
     gaps: usize,
     /// Devices, queue and processing. The virtual cable adds its own on top.
     delay_ms: f32,
+    /// Sounds playing now, with their progress from 0 to 1.
+    playing: Vec<(u32, f32)>,
+    paused: bool,
     muted: bool,
     alive: bool,
     monitor_failed: bool,
@@ -95,6 +101,10 @@ fn list_devices() -> Result<Devices, String> {
         cable_off: list.cable == CableState::Disabled,
         cable_is_default: cable.is_some()
             && list.default_output.as_ref() == cable.map(|i| &list.outputs[i]),
+        default_output: list
+            .default_output
+            .as_ref()
+            .and_then(|name| list.outputs.iter().position(|o| o == name)),
         cable,
         inputs: list.inputs,
         outputs: list.outputs,
@@ -127,6 +137,7 @@ fn calibrate(app: State<App>) {
 #[tauri::command(async)]
 fn start(
     app: State<App>,
+    pads: State<pads::Pads>,
     input: Choice,
     output: Choice,
     monitor: Option<Choice>,
@@ -144,6 +155,7 @@ fn start(
         _stop: stop,
         alive: alive.clone(),
     });
+    let mixer = pads.connect();
     std::thread::spawn(move || {
         // The streams stay on this thread from opening to closing.
         match open(
@@ -152,6 +164,7 @@ fn start(
             monitor.as_ref().map(|m| (m.index, &m.name)),
             params,
             seen,
+            Some(mixer),
             || stopped.try_recv() != Err(std::sync::mpsc::TryRecvError::Empty),
         ) {
             Ok(session) => {
@@ -218,22 +231,26 @@ fn sound_settings(classic: bool) -> Result<(), String> {
 }
 
 /// Works with any program in front. Discord already uses Ctrl+Shift+M.
-const MUTE: &str = "ctrl+alt+m";
+pub const MUTE: &str = "ctrl+alt+m";
 
-/// Turns the global shortcut on or off. Another program may already own it.
+/// Turns a shortcut of the app itself on or off. Another program may already own it.
 #[tauri::command]
-fn mute_shortcut(app: tauri::AppHandle, on: bool) -> Result<(), String> {
+fn app_shortcut(app: tauri::AppHandle, which: &str, on: bool) -> Result<(), String> {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let (key, name) = match which {
+        "mute" => (MUTE, "Ctrl+Alt+M"),
+        _ => (pads::STOP, "Ctrl+Alt+P"),
+    };
     let keys = app.global_shortcut();
-    if keys.is_registered(MUTE) == on {
+    if keys.is_registered(key) == on {
         return Ok(());
     }
     if on {
-        keys.register(MUTE)
+        keys.register(key)
     } else {
-        keys.unregister(MUTE)
+        keys.unregister(key)
     }
-    .map_err(|_| "Outro programa já usa Ctrl+Alt+M.".into())
+    .map_err(|_| format!("Outro programa já usa {name}."))
 }
 
 #[tauri::command]
@@ -242,13 +259,14 @@ fn mute(app: State<App>, on: bool) {
 }
 
 #[tauri::command]
-fn stop(app: State<App>) {
+fn stop(app: State<App>, pads: State<pads::Pads>) {
+    pads.disconnect();
     *app.running.lock().unwrap_or_else(PoisonError::into_inner) = None;
 }
 
 /// Levels since the last call, or `null` when the engine is off.
 #[tauri::command]
-fn levels(app: State<App>) -> Option<Levels> {
+fn levels(app: State<App>, pads: State<pads::Pads>) -> Option<Levels> {
     let running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
     running.as_ref().map(|r| Levels {
         input: r.meters.input.take().peak_db,
@@ -257,6 +275,8 @@ fn levels(app: State<App>) -> Option<Levels> {
         gaps: r.meters.xruns(),
         delay_ms: r.meters.delay_ms() + PROCESSING_MS,
         muted: app.params.muted(),
+        playing: pads.playing(),
+        paused: pads.paused(),
         monitor_failed: r
             .meters
             .monitor_failed
@@ -301,6 +321,47 @@ fn timeout_rejects_late_open_and_preserves_replacement() {
     );
 }
 
+/// The sound library, its shortcuts and files dropped on the window.
+fn open_pads(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::{DragDropEvent, Manager, WindowEvent};
+    let dir = match std::env::var_os("VOZEN_DIR") {
+        Some(dir) => dir.into(),
+        None => app.path().app_data_dir()?.join("sons"),
+    };
+    app.manage(pads::Pads::open(dir));
+    let handle = app.handle().clone();
+    std::thread::spawn(move || {
+        pads::register_all(&handle);
+        handle.state::<pads::Pads>().warm_up();
+    });
+    let Some(window) = app.get_webview_window("main") else {
+        return Ok(());
+    };
+    let page = window.clone();
+    window.on_window_event(move |event| {
+        let WindowEvent::DragDrop(drag) = event else {
+            return;
+        };
+        let over = matches!(
+            drag,
+            DragDropEvent::Enter { .. } | DragDropEvent::Over { .. }
+        );
+        if !matches!(drag, DragDropEvent::Over { .. }) {
+            let _ = page.eval(format!("window.vozen?.dragging({over})"));
+        }
+        if let DragDropEvent::Drop { paths, .. } = drag {
+            let (page, paths) = (page.clone(), paths.clone());
+            std::thread::spawn(move || {
+                let result = pads::import(&page.state::<pads::Pads>(), paths);
+                if let Ok(json) = serde_json::to_string(&result) {
+                    let _ = page.eval(format!("window.vozen?.imported({json})"));
+                }
+            });
+        }
+    });
+    Ok(())
+}
+
 /// Tells the page when a device comes, goes or changes, for as long as the app runs.
 fn watch_devices(app: tauri::AppHandle) {
     std::thread::spawn(move || {
@@ -331,12 +392,26 @@ fn main() {
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _, event| {
+                .with_handler(|app, shortcut, event| {
+                    if event.state != tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        return;
+                    }
+                    let pads = tauri::Manager::state::<pads::Pads>(app);
+                    if let Some(id) = pads.for_key(shortcut) {
+                        // Reading a long sound from disk must not hold the window.
+                        let app = app.clone();
+                        std::thread::spawn(move || {
+                            let _ = tauri::Manager::state::<pads::Pads>(&app).play(id);
+                        });
+                        return;
+                    }
+                    if pads::STOP.parse().is_ok_and(|s| shortcut == &s) {
+                        pads.stop_all();
+                        return;
+                    }
                     let state = tauri::Manager::state::<App>(app);
                     let running = state.running.lock().unwrap_or_else(PoisonError::into_inner);
-                    if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed
-                        && running.is_some()
-                    {
+                    if running.is_some() {
                         state.params.set_muted(!state.params.muted());
                     }
                 })
@@ -346,6 +421,7 @@ fn main() {
         .setup(|app| {
             janela::setup(app, (1200.0, 780.0), (400.0, 520.0))?;
             watch_devices(app.handle().clone());
+            open_pads(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -355,7 +431,19 @@ fn main() {
             start,
             stop,
             mute,
-            mute_shortcut,
+            app_shortcut,
+            pads::pads_list,
+            pads::pads_options,
+            pads::pads_pick,
+            pads::pads_play,
+            pads::pads_stop,
+            pads::pads_pause,
+            pads::pads_update,
+            pads::pads_remove,
+            pads::pads_wave,
+            pads::pads_audio,
+            pads::pads_record,
+            pads::pads_record_end,
             levels,
             sound_settings,
             enable_cable,
