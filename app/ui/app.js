@@ -58,6 +58,7 @@ let before = false;
 let voiceUntil = 0;
 let gaps = 0;
 let gapsUntil = 0;
+let startedAt = 0;
 let calibrating = false;
 let phonesOpen = null;
 let session = 0;
@@ -328,14 +329,15 @@ async function watch(id) {
     lastEffectMs = l.effect_ms;
     paintState();
   }
-  if (l.gaps > gaps) gapsUntil = now + 4000;
+  // Devices stumble while they open: a gap in the first moments is not worth a warning.
+  if (l.gaps > gaps && now - startedAt > 1500) gapsUntil = now + 4000;
   gaps = l.gaps;
   const state = before ? "Som original" : "Ligado";
   if (now < gapsUntil) tell(state, "O som falhou. Feche programas pesados se continuar.", true);
   else if (held.in > -3) tell(state, "Sua voz está estourando. Diminua o volume do microfone.", true);
   else if (l.monitor_failed) tell(state, "Retorno desligado. Confira o fone em Aparelhos.", true);
   else if ($("monitor").checked) tell(state, "Você está se ouvindo. Sem fones pode dar apito.", true);
-  else tell(state, "Os outros ouvem a voz tratada");
+  else tell(state, before ? "Os outros ouvem sua voz sem tratamento" : "Os outros ouvem a voz tratada");
   setTimeout(() => watch(id), 33);
 }
 
@@ -357,6 +359,7 @@ async function start() {
     // A storage failure must not leave the engine running without meters.
   }
   gaps = gapsUntil = voiceUntil = 0;
+  startedAt = performance.now();
   show(true);
   watch(++session);
 }

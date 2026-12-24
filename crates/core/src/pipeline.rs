@@ -43,6 +43,15 @@ impl Pipeline {
     }
 
     pub fn process(&mut self, block: &mut [f32], params: &EngineParams) {
+        // A broken WAV or virtual device can send NaN, infinity or huge values, which make
+        // the FFT inside RNNoise hit undefined behavior. 8.0 is 18 dB above full scale.
+        for x in block.iter_mut() {
+            *x = if x.is_finite() {
+                x.clamp(-8.0, 8.0)
+            } else {
+                0.0
+            };
+        }
         let (strength, threshold) = if params.bypass() {
             (0.0, None)
         } else {
@@ -80,6 +89,17 @@ impl Pipeline {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn broken_samples_do_not_reach_the_denoiser() {
+        for bad in [f32::NAN, f32::INFINITY, -f32::INFINITY, 1e38, f32::MAX] {
+            let p = EngineParams::new();
+            let mut voice = Pipeline::new(48000.0, &p);
+            let mut x = vec![bad; 4800];
+            voice.process(&mut x, &p);
+            assert!(x.iter().all(|s| s.is_finite() && s.abs() <= 1.0), "{bad}");
+        }
+    }
 
     #[test]
     fn delay_is_fixed_for_any_block_size() {
