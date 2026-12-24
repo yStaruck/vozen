@@ -27,6 +27,7 @@ impl Meters {
         total as f32 / 1000.0
     }
     /// Smoothed, so the number on screen stays readable.
+    #[cfg(any(windows, test))]
     fn delay(&self, stage: usize, seconds: f64) {
         let now = (seconds.clamp(0.0, 2.0) * 1e6) as u32;
         let old = self.delays[stage].load(Order::Relaxed);
