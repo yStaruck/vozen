@@ -11,7 +11,10 @@ flowchart LR
     NG --> G[Ganho]
     G --> EQ[Equalizador<br/>biquads]
     EQ --> C[Compressor]
-    C --> L[Limitador]
+    C --> MX((Mistura))
+    PAD[Sons<br/>já convertidos] -->|fila sem trava| MX
+    MX --> L[Limitador]
+    MX -.-> FONE[Seu fone]
     L --> RB1[(Ring buffer<br/>sem locks)]
     RB1 --> OUT[Saída WASAPI<br/>dispositivo virtual]
     SR -.-> M[Medidor<br/>pico / RMS]
@@ -50,8 +53,12 @@ O `cpal` usa só o modo **compartilhado** do WASAPI (modo exclusivo exigiria o c
 ## Dispositivos
 
 - Entrada: microfone escolhido pelo usuário (WASAPI).
-- Saída: dispositivo virtual (VB-Cable, por exemplo). O app **não** instala drivers; documenta como configurar.
+- Saída: dispositivo virtual (VB-Cable, por exemplo). O app **não** instala drivers. `cable.rs` distingue cabo ausente, desativado e pronto pelo fabricante do driver, não pelo nome, e pode reativá-lo.
 - Reamostragem: a cadeia roda sempre em 48 kHz. `resample.rs` converte outras taxas nos dois lados com um filtro polifásico (atraso abaixo de 1 ms, resíduo abaixo de -70 dB no teste).
+
+## Sons (soundpad)
+
+`sound.rs` lê e converte o arquivo, `pads.rs` (no app) cuida da biblioteca e dos atalhos e `pad.rs` toca. O som entra **depois** do tratamento da voz, senão a redução de ruído o apagaria, e **antes** do limitador, que segura a soma. O fone tem mistura e limitador próprios. A thread de áudio devolve os sons terminados por uma fila, para nunca liberar memória. Detalhes em [specs/soundpad.md](specs/soundpad.md).
 
 ## Consumo
 
