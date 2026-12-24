@@ -317,7 +317,9 @@ fn main() {
             mute_shortcut,
             levels,
             sound_settings,
-            janela::window_prefs
+            janela::window_prefs,
+            janela::janela_acao,
+            janela::janela_encaixe
         ])
         .run(tauri::generate_context!())
         .expect("a janela não abriu");

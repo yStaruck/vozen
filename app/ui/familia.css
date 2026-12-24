@@ -6,6 +6,7 @@
  * Leiaute:
  *   <div class="app">
  *     <header class="topbar"> .brand > svg.brand-mark + .brand-name + .brand-app; .topbar-end </header>
+ *       (é também a barra de título: o familia.js acrescenta minimizar, maximizar e fechar)
  *     <nav class="side presets-col"> .side-title + .presets > button.preset </nav>
  *     <main class="stage-col"> palco (voz ou vídeo) </main>
  *     <aside class="side settings-col"> section.panel </aside>
@@ -54,6 +55,7 @@
   --s4: 16px;
   --s5: 24px;
   --s6: 32px;
+  --titulo: 40px;
 
   /* raios: o de dentro é o de fora menos o respiro */
   --r-panel: 14px;
@@ -80,7 +82,7 @@
 
 body {
   min-height: 100dvh;
-  background: var(--ground);
+  background: var(--raised);
   color: var(--text);
   font: 500 var(--t-m) / 1.45 var(--font);
   font-synthesis: none;
@@ -107,15 +109,72 @@ input {
   height: 100dvh;
 }
 
+/* barra de título: arrastar, dois cliques e botão direito são do Windows */
 .topbar {
   grid-area: top;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--s3);
-  min-height: 52px;
-  padding: var(--s2) var(--s4);
-  border-bottom: 1px solid var(--line);
+  min-height: var(--titulo);
+  padding-left: var(--s4);
+  app-region: drag;
+}
+
+.topbar :is(button, a, input, select, label) {
+  app-region: no-drag;
+}
+
+.inativa .topbar > * {
+  opacity: 0.6;
+}
+
+.janela-botoes {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+}
+
+.janela-botoes button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  transition: background-color var(--fast);
+}
+
+.janela-botoes svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+.janela-botoes button:is(:hover, .sobre) {
+  background: var(--field);
+  color: var(--text);
+}
+
+.janela-botoes button:is(:active, .apertado) {
+  background: var(--groove);
+}
+
+.janela-botoes .janela-fechar:hover {
+  background: oklch(0.55 0.19 27);
+  color: white;
+}
+
+.janela-botoes .janela-fechar:active {
+  background: oklch(0.48 0.17 27);
+}
+
+.janela-botoes button:focus-visible {
+  outline-offset: -3px;
+  border-radius: 6px;
 }
 
 .brand {
@@ -125,13 +184,13 @@ input {
 }
 
 .brand-mark {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   color: var(--accent);
 }
 
 .brand-name {
-  font-size: var(--t-l);
+  font-size: var(--t-m);
 }
 
 .brand-app {
@@ -145,8 +204,15 @@ input {
   display: flex;
   align-items: center;
   gap: var(--s3);
+  min-width: 0;
+  margin-left: auto;
   color: var(--soft);
   font-size: var(--t-s);
+}
+
+.topbar .icone {
+  width: 30px;
+  height: 30px;
 }
 
 .side {
@@ -160,12 +226,10 @@ input {
 
 .presets-col {
   grid-area: presets;
-  border-right: 1px solid var(--line);
 }
 
 .settings-col {
   grid-area: settings;
-  border-left: 1px solid var(--line);
 }
 
 .stage-col {
@@ -178,6 +242,12 @@ input {
   min-height: 0;
   overflow-y: auto;
   padding: var(--s5);
+  /* a moldura é uma peça só; o palco fica embutido nela */
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--ground);
+  scrollbar-width: thin;
+  scrollbar-color: var(--groove) transparent;
 }
 
 .dock {
@@ -187,7 +257,6 @@ input {
   flex-wrap: wrap;
   gap: var(--s3) var(--s5);
   padding: var(--s3) var(--s4);
-  border-top: 1px solid var(--line);
   background: var(--raised);
 }
 
@@ -617,13 +686,14 @@ input[type="range"]:disabled {
 @media (max-width: 1019px) {
   .app {
     grid-template:
-      "top top" auto
-      "stage stage" auto
-      "presets settings" auto
-      "dock dock" auto
+      "stage stage" max-content
+      "presets settings" max-content
+      "dock dock" max-content
       / minmax(0, 1fr) minmax(0, 1fr);
+    position: absolute;
+    inset: var(--titulo) 0 0;
     height: auto;
-    min-height: 100dvh;
+    overflow-y: auto;
   }
 
   .side,
@@ -631,16 +701,16 @@ input[type="range"]:disabled {
     overflow: visible;
   }
 
-  .presets-col,
-  .settings-col {
-    border-top: 1px solid var(--line);
+  .stage-col {
+    margin-inline: var(--s2);
   }
 
+  /* fora da área que rola: a barra de rolagem não empurra o botão de fechar */
   .topbar {
-    position: sticky;
-    top: 0;
+    position: fixed;
+    inset: 0 0 auto;
     z-index: 2;
-    background: var(--ground);
+    background: var(--raised);
   }
 
   .dock {
@@ -654,18 +724,15 @@ input[type="range"]:disabled {
 @media (max-width: 639px) {
   .app {
     grid-template:
-      "top" auto
-      "stage" auto
-      "presets" auto
-      "settings" auto
-      "dock" auto
+      "stage" max-content
+      "presets" max-content
+      "settings" max-content
+      "dock" max-content
       / minmax(0, 1fr);
   }
 
-  .presets-col,
   .settings-col {
-    border-right: 0;
-    border-left: 0;
+    padding-top: 0;
   }
 
   .presets {
@@ -810,7 +877,8 @@ input[type="range"]:disabled {
 .ajustes {
   width: min(520px, calc(100vw - 24px));
   max-width: none;
-  max-height: calc(100dvh - 24px);
+  max-height: calc(100dvh - var(--titulo) - 16px);
+  inset: var(--titulo) 0 0;
   margin: auto;
   padding: 0;
   overflow: hidden;
@@ -828,7 +896,8 @@ input[type="range"]:disabled {
 }
 
 .ajustes::backdrop {
-  background: oklch(0.1 0.01 265 / 0.6);
+  /* a barra de título fica de fora: a janela continua podendo ser movida e fechada */
+  background: linear-gradient(transparent var(--titulo), oklch(0.1 0.01 265 / 0.6) var(--titulo));
 }
 
 @keyframes ajustes-entra {
@@ -868,7 +937,7 @@ input[type="range"]:disabled {
   overflow-y: auto;
 }
 
-html,
+.app,
 .side,
 .ajustes-corpo {
   scrollbar-color: var(--groove) transparent;
