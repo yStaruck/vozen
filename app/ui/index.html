@@ -109,6 +109,17 @@
             <span class="pick">vb-audio.com/Cable</span>, instale, reinicie o computador e clique em
             Procurar de novo.
           </div>
+          <div id="cable-off" class="notice field" hidden>
+            <strong>O VB-Cable está desativado</strong>
+            Ele está instalado, mas desligado no Windows. Sem ele, sua voz não chega aos outros programas.
+            <div class="actions"><button id="enable-cable" class="btn primary" type="button">Ativar o cabo</button></div>
+          </div>
+          <div id="cable-manual" class="notice field" hidden>
+            <strong>Ative o cabo à mão</strong>
+            Na janela Som, clique com o botão direito em um espaço vazio, marque Mostrar dispositivos
+            desativados, depois clique com o direito em CABLE Input e escolha Ativar.
+            <div class="actions"><button id="sound-panel" class="btn" type="button">Abrir a janela Som</button></div>
+          </div>
           <div id="silent" class="notice field" hidden>
             <strong>O som do PC está indo para o cabo</strong>
             O VB-Cable virou a saída padrão do Windows, então você não ouve nada. Escolha seu fone ou

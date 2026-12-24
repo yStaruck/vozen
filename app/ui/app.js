@@ -174,8 +174,12 @@ const chosen = (id) => {
 };
 
 let cable = null;
+let cableOff = false;
+let cableManual = false;
 function explainOutput() {
-  $("cable").hidden = cable !== null;
+  $("cable").hidden = cable !== null || cableOff;
+  $("cable-off").hidden = !cableOff || cableManual;
+  $("cable-manual").hidden = !cableOff || !cableManual;
   const out = $("output").value;
   const isCable = cable !== null && out === String(cable);
   $("hint").hidden = out === "" || (cable === null && !running);
@@ -198,6 +202,8 @@ async function refresh() {
   try {
     const list = await invoke("list_devices");
     cable = list.cable;
+    cableOff = Boolean(list.cable_off);
+    if (!cableOff) cableManual = false;
     $("silent").hidden = !list.cable_is_default;
     fill($("input"), list.inputs, uniqueIndex(list.inputs, saved.input));
     const last = uniqueIndex(list.outputs, saved.output);
@@ -377,6 +383,10 @@ async function stop() {
   await invoke("stop");
   show(false);
   idle();
+  if (devicesPending) {
+    devicesPending = false;
+    await refresh();
+  }
 }
 
 /** Runs one start or stop at a time and reports what went wrong. */
@@ -401,6 +411,30 @@ async function reopen() {
     await start();
   });
 }
+
+async function enableCable() {
+  $("enable-cable").disabled = true;
+  tell("Ativando o cabo", "");
+  try {
+    await invoke("enable_cable");
+    await refresh();
+    if (!cableOff) tell("Cabo ativado", "Agora é só clicar em Ligar.");
+  } catch (e) {
+    cableManual = true;
+    explainOutput();
+    tell("O cabo continua desativado", String(e), true);
+  }
+  $("enable-cable").disabled = false;
+}
+
+// Called by the app when Windows adds, removes, turns on or turns off a device.
+let devicesPending = false;
+window.vozen = {
+  async devicesChanged() {
+    devicesPending = running || busy;
+    if (!devicesPending) await refresh();
+  },
+};
 
 async function shortcut() {
   try {
@@ -478,7 +512,9 @@ $("forget").addEventListener("click", () => {
 });
 $("mute").addEventListener("click", () => invoke("mute", { on: !muted }));
 $("refresh").addEventListener("click", refresh);
-$("sound").addEventListener("click", () => invoke("sound_settings"));
+$("sound").addEventListener("click", () => invoke("sound_settings", { classic: false }));
+$("sound-panel").addEventListener("click", () => invoke("sound_settings", { classic: true }));
+$("enable-cable").addEventListener("click", enableCable);
 // Back from the Windows sound page: the notice goes away by itself.
 window.addEventListener("focus", () => !running && !busy && !$("silent").hidden && refresh());
 $("power").addEventListener("click", () => exclusive(running ? stop : start));

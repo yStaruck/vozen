@@ -11,7 +11,8 @@ use std::time::Duration;
 use tauri::State;
 use vozen_core::{effects::Effect, params::EngineParams};
 use vozen_engine::{
-    cable, devices,
+    cable,
+    devices::{self, CableState},
     live::{windows::open, Meters},
 };
 
@@ -35,6 +36,8 @@ struct Devices {
     inputs: Vec<String>,
     outputs: Vec<String>,
     cable: Option<usize>,
+    /// Installed, but turned off in Windows.
+    cable_off: bool,
     /// The cable installer makes itself the default output: the PC goes silent.
     cable_is_default: bool,
 }
@@ -84,8 +87,12 @@ struct Levels {
 #[tauri::command(async)]
 fn list_devices() -> Result<Devices, String> {
     let list = devices::list()?;
-    let cable = cable::find_virtual_cable(&list.outputs);
+    let cable = match list.cable {
+        CableState::Ready(i) => Some(i),
+        _ => None,
+    };
     Ok(Devices {
+        cable_off: list.cable == CableState::Disabled,
         cable_is_default: cable.is_some()
             && list.default_output.as_ref() == cable.map(|i| &list.outputs[i]),
         cable,
@@ -189,11 +196,22 @@ fn finish_open(
     result
 }
 
-/// Opens the Windows sound page, a fixed address.
+/// Turns the cable on without changing the default devices. An error means doing it by hand.
+#[tauri::command(async)]
+fn enable_cable() -> Result<bool, String> {
+    cable::enable()
+}
+
+/// Opens the Windows sound page, or the classic panel on its playback tab. Fixed addresses.
 #[tauri::command]
-fn sound_settings() -> Result<(), String> {
-    std::process::Command::new("explorer")
-        .arg("ms-settings:sound")
+fn sound_settings(classic: bool) -> Result<(), String> {
+    let (program, page) = if classic {
+        ("control", "mmsys.cpl,,0")
+    } else {
+        ("explorer", "ms-settings:sound")
+    };
+    std::process::Command::new(program)
+        .arg(page)
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
@@ -283,6 +301,25 @@ fn timeout_rejects_late_open_and_preserves_replacement() {
     );
 }
 
+/// Tells the page when a device comes, goes or changes, for as long as the app runs.
+fn watch_devices(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let (tell, changed) = channel();
+        let Ok(_watch) = cable::watch(move || {
+            let _ = tell.send(());
+        }) else {
+            return;
+        };
+        while changed.recv().is_ok() {
+            // One plug raises several notices: wait until they stop.
+            while changed.recv_timeout(Duration::from_millis(400)).is_ok() {}
+            if let Some(window) = tauri::Manager::get_webview_window(&app, "main") {
+                let _ = window.eval("window.vozen?.devicesChanged()");
+            }
+        }
+    });
+}
+
 fn main() {
     tauri::Builder::default()
         // First plugin: a second copy would send the voice to the same output twice.
@@ -306,7 +343,11 @@ fn main() {
                 .build(),
         )
         .manage(App::default())
-        .setup(|app| Ok(janela::setup(app, (1200.0, 780.0), (400.0, 520.0))?))
+        .setup(|app| {
+            janela::setup(app, (1200.0, 780.0), (400.0, 520.0))?;
+            watch_devices(app.handle().clone());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             list_devices,
             apply,
@@ -317,6 +358,7 @@ fn main() {
             mute_shortcut,
             levels,
             sound_settings,
+            enable_cable,
             janela::window_prefs,
             janela::janela_acao,
             janela::janela_encaixe
