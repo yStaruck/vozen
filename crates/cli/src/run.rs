@@ -119,6 +119,7 @@ fn start(opts: Options) -> Result<(), String> {
         None,
         params.clone(),
         meters.clone(),
+        None,
         || false,
     )?;
     eprintln!("g 6 altera ganho, n 80 reduz ruído, p -50 liga o gate (p off desliga), b alterna bypass, q encerra.");

@@ -4,6 +4,22 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Não lançado]
 
+### Adicionado
+- **Sons (soundpad):** biblioteca com categorias, busca e favoritos; WAV, MP3, OGG e FLAC por arquivo ou arrastando; atalho global por som; quem ouve (todos, só os outros, só eu) com volumes separados.
+- Edição de cada som: corte sobre a forma de onda, volume, entrada e saída suaves, repetir.
+- Gravar um trecho da sua voz ou do som do PC, que já abre para cortar.
+- Igualar volumes, um som por vez, abaixar a voz enquanto toca, pausar e parar tudo (Ctrl+Alt+P).
+- Seis sons próprios, gerados pelo Vozen.
+- Barra de título na cor da interface, com os encaixes de janela do Windows 11.
+
+### Alterado
+- Calar corta só a voz. Os sons continuam, e a tela diz isso.
+- "Seu fone" já começa na saída padrão do Windows.
+
+### Corrigido
+- O VB-Cable instalado mas desativado aparecia como "Falta o VB-Cable". Agora o Vozen reconhece os dois casos, também com o cabo renomeado, e oferece **Ativar o cabo**, mantendo a saída de som padrão.
+- A lista de aparelhos se atualiza sozinha quando algo é ligado, desligado ou desativado.
+
 ## [0.1.0-beta.1] - 2026-12-24
 
 Primeiro instalador público, por usuário e sem pedir administrador. Ainda sem assinatura digital.

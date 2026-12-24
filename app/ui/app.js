@@ -174,8 +174,12 @@ const chosen = (id) => {
 };
 
 let cable = null;
+let cableOff = false;
+let cableManual = false;
 function explainOutput() {
-  $("cable").hidden = cable !== null;
+  $("cable").hidden = cable !== null || cableOff;
+  $("cable-off").hidden = !cableOff || cableManual;
+  $("cable-manual").hidden = !cableOff || !cableManual;
   const out = $("output").value;
   const isCable = cable !== null && out === String(cable);
   $("hint").hidden = out === "" || (cable === null && !running);
@@ -198,13 +202,17 @@ async function refresh() {
   try {
     const list = await invoke("list_devices");
     cable = list.cable;
+    cableOff = Boolean(list.cable_off);
+    if (!cableOff) cableManual = false;
     $("silent").hidden = !list.cable_is_default;
     fill($("input"), list.inputs, uniqueIndex(list.inputs, saved.input));
     const last = uniqueIndex(list.outputs, saved.output);
     // null marks a manual choice with an ambiguous name.
     const suggest = saved.output !== null && !list.outputs.includes(saved.output) && cable !== null;
     fill($("output"), list.outputs, suggest ? uniqueIndex(list.outputs, list.outputs[cable]) : last);
-    fill($("phones"), list.outputs, uniqueIndex(list.outputs, saved.phones), "Nenhum");
+    // Until the user chooses, the phones are where Windows plays everything else.
+    const usual = list.default_output == null || list.default_output === cable ? -1 : list.default_output;
+    fill($("phones"), list.outputs, saved.phones === undefined ? usual : uniqueIndex(list.outputs, saved.phones), "Nenhum");
     if (!running) idle();
   } catch (e) {
     tell("Sem dispositivos", String(e), true);
@@ -227,6 +235,7 @@ function show(on) {
     lastEffectMs = delayMs = 0;
     muted = false;
     calibrating = false;
+    window.vozen.playing?.([], false);
     $("calibrate").disabled = false;
     $("calib-bar").hidden = true;
     paintState();
@@ -322,6 +331,7 @@ async function watch(id) {
     phonesOpen = null;
     apply();
   }
+  window.vozen.playing?.(l.playing ?? [], l.paused);
   level("in", l.input);
   level("out", l.output);
   history.push([l.input, l.output]);
@@ -341,7 +351,7 @@ async function watch(id) {
   gaps = l.gaps;
   const state = muted ? "Microfone calado" : before ? "Som original" : "Ligado";
   if (now < gapsUntil) tell(state, "O som falhou. Feche programas pesados se continuar.", true);
-  else if (muted) tell(state, "Ninguém ouve você. Ctrl+Alt+M volta a falar.", true);
+  else if (muted) tell(state, "Só os sons saem. Ctrl+Alt+M volta a falar.", true);
   else if (held.in > -3) tell(state, "Sua voz está estourando. Diminua o volume do microfone.", true);
   else if (l.monitor_failed) tell(state, "Retorno desligado. Confira o fone em Aparelhos.", true);
   else if ($("monitor").checked) tell(state, "Você está se ouvindo. Sem fones pode dar apito.", true);
@@ -377,6 +387,10 @@ async function stop() {
   await invoke("stop");
   show(false);
   idle();
+  if (devicesPending) {
+    devicesPending = false;
+    await refresh();
+  }
 }
 
 /** Runs one start or stop at a time and reports what went wrong. */
@@ -402,11 +416,38 @@ async function reopen() {
   });
 }
 
-async function shortcut() {
+async function enableCable() {
+  $("enable-cable").disabled = true;
+  tell("Ativando o cabo", "");
   try {
-    await invoke("mute_shortcut", { on: familia.prefs().atalhoCalar !== false });
+    await invoke("enable_cable");
+    await refresh();
+    if (!cableOff) tell("Cabo ativado", "Agora é só clicar em Ligar.");
   } catch (e) {
-    tell($("state").textContent, String(e), true);
+    cableManual = true;
+    explainOutput();
+    tell("O cabo continua desativado", String(e), true);
+  }
+  $("enable-cable").disabled = false;
+}
+
+// Called by the app when Windows adds, removes, turns on or turns off a device.
+let devicesPending = false;
+window.vozen = {
+  async devicesChanged() {
+    devicesPending = running || busy;
+    if (!devicesPending) await refresh();
+  },
+};
+
+async function shortcuts() {
+  const prefs = familia.prefs();
+  for (const [which, on] of [["mute", prefs.atalhoCalar], ["stop", prefs.atalhoParar]]) {
+    try {
+      await invoke("app_shortcut", { which, on: on !== false });
+    } catch (e) {
+      tell($("state").textContent, String(e), true);
+    }
   }
 }
 
@@ -478,7 +519,9 @@ $("forget").addEventListener("click", () => {
 });
 $("mute").addEventListener("click", () => invoke("mute", { on: !muted }));
 $("refresh").addEventListener("click", refresh);
-$("sound").addEventListener("click", () => invoke("sound_settings"));
+$("sound").addEventListener("click", () => invoke("sound_settings", { classic: false }));
+$("sound-panel").addEventListener("click", () => invoke("sound_settings", { classic: true }));
+$("enable-cable").addEventListener("click", enableCable);
 // Back from the Windows sound page: the notice goes away by itself.
 window.addEventListener("focus", () => !running && !busy && !$("silent").hidden && refresh());
 $("power").addEventListener("click", () => exclusive(running ? stop : start));
@@ -487,8 +530,11 @@ familia.iniciar({
   nome: "Vozen",
   grupos: [
     {
-      titulo: "Atalho",
-      itens: [{ tipo: "chave", chave: "atalhoCalar", nome: "Calar com Ctrl+Alt+M", dica: "Funciona com o jogo ou a chamada na frente", padrao: true, ao: shortcut }],
+      titulo: "Atalhos",
+      itens: [
+        { tipo: "chave", chave: "atalhoCalar", nome: "Calar com Ctrl+Alt+M", dica: "Funciona com o jogo ou a chamada na frente", padrao: true, ao: shortcuts },
+        { tipo: "chave", chave: "atalhoParar", nome: "Parar os sons com Ctrl+Alt+P", dica: "O atalho de cada som fica na edição dele", padrao: true, ao: shortcuts },
+      ],
     },
     {
       titulo: "Ao abrir",
@@ -496,7 +542,7 @@ familia.iniciar({
     },
   ],
   restaurar: {
-    dica: "Apaga ajustes, aparelhos escolhidos e a calibração.",
+    dica: "Apaga ajustes, aparelhos escolhidos e a calibração. Seus sons ficam.",
     ao: () => invoke("stop"),
   },
 });
@@ -505,7 +551,7 @@ draw();
 // A page reload leaves the engine running with a window that says it is off.
 invoke("stop")
   .then(refresh)
-  .then(shortcut)
+  .then(shortcuts)
   .then(() => {
     // Only with devices chosen before: never sends the voice to a guessed output.
     const known = saved.input && saved.output && chosen("input")?.name === saved.input && chosen("output")?.name === saved.output;

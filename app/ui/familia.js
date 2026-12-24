@@ -28,6 +28,79 @@ window.familia = (() => {
     return no;
   };
 
+  /* ---------- barra de título: a do próprio app, na mesma linha da marca ---------- */
+
+  const DESENHO = {
+    minimizar: "M0.5 5.5h10",
+    maximizar: "M2 0.5h7A1.5 1.5 0 0 1 10.5 2v7A1.5 1.5 0 0 1 9 10.5H2A1.5 1.5 0 0 1 0.5 9V2A1.5 1.5 0 0 1 2 0.5Z",
+    restaurar: "M2 2.5h5A1.5 1.5 0 0 1 8.5 4v5A1.5 1.5 0 0 1 7 10.5H2A1.5 1.5 0 0 1 0.5 9V4A1.5 1.5 0 0 1 2 2.5ZM3 0.5h5.5A2 2 0 0 1 10.5 2.5V8",
+    fechar: "M0.8 0.8l9.4 9.4M10.2 0.8l-9.4 9.4",
+  };
+  const topo = document.querySelector(".topbar");
+  const botoes = {};
+
+  function desenhar(botao, desenho, nome) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const linha = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    svg.setAttribute("viewBox", "0 0 11 11");
+    svg.setAttribute("aria-hidden", "true");
+    linha.setAttribute("d", DESENHO[desenho]);
+    svg.append(linha);
+    botao.replaceChildren(svg);
+    botao.setAttribute("aria-label", nome);
+  }
+
+  const agir = (acao) => invoke?.("janela_acao", { acao });
+
+  /** Conta ao Windows onde está o botão de maximizar: é ali que ele abre os modelos de encaixe. */
+  function encaixe() {
+    const { left, top, width, height } = botoes.alternar.getBoundingClientRect();
+    const px = (v) => Math.round(v * devicePixelRatio);
+    invoke?.("janela_encaixe", { x: px(left), y: px(top), largura: px(width), altura: px(height) }).catch(() => {});
+  }
+
+  function barra() {
+    const grupo = criar("div", { className: "janela-botoes" });
+    for (const [acao, desenho, nome] of [["minimizar", "minimizar", "Minimizar"], ["alternar", "maximizar", "Maximizar"], ["fechar", "fechar", "Fechar"]]) {
+      const botao = criar("button", { type: "button", className: `janela-${acao}` });
+      desenhar(botao, desenho, nome);
+      botao.addEventListener("click", () => agir(acao));
+      botoes[acao] = botao;
+      grupo.append(botao);
+    }
+    topo.append(grupo);
+    new ResizeObserver(encaixe).observe(topo);
+    addEventListener("resize", encaixe);
+    // Com um diálogo aberto o resto da página fica inerte, mas a janela continua do usuário.
+    document.addEventListener("click", (e) => {
+      if (!(e.target instanceof HTMLDialogElement)) return;
+      const alvo = Object.entries(botoes).find(([, b]) => {
+        const q = b.getBoundingClientRect();
+        return e.clientX >= q.left && e.clientX < q.right && e.clientY >= q.top && e.clientY < q.bottom;
+      });
+      if (!alvo) return;
+      e.stopPropagation();
+      agir(alvo[0]);
+    }, true);
+  }
+
+  /** Avisos que vêm da janela (janela.rs). */
+  function moldura(o_que) {
+    const raiz = document.documentElement.classList;
+    const meio = botoes.alternar;
+    if (!meio) return;
+    if (o_que === "cheia" || o_que === "normal") {
+      raiz.toggle("cheia", o_que === "cheia");
+      desenhar(meio, o_que === "cheia" ? "restaurar" : "maximizar", o_que === "cheia" ? "Restaurar" : "Maximizar");
+      encaixe();
+    } else if (o_que === "ativa" || o_que === "inativa") {
+      raiz.toggle("inativa", o_que === "inativa");
+    } else {
+      meio.classList.toggle("sobre", o_que !== "fora");
+      meio.classList.toggle("apertado", o_que === "apertado");
+    }
+  }
+
   /* ---------- abertura: as peças da mira se fecham sobre o ponto e viram a marca ---------- */
 
   const calma = matchMedia("(prefers-reduced-motion: reduce)");
@@ -132,7 +205,19 @@ window.familia = (() => {
       if (lista.selectedIndex < 0) lista.selectedIndex = 0;
     };
     preencher(typeof item.opcoes === "function" ? [["", "Padrão do Windows"]] : item.opcoes);
-    if (typeof item.opcoes === "function") item.atualizar = async () => preencher(await item.opcoes());
+    if (typeof item.opcoes === "function") {
+      let atualizacao = 0;
+      item.atualizar = async () => {
+        const vez = ++atualizacao;
+        const opcoes = await item.opcoes();
+        if (vez !== atualizacao) return;
+        preencher(opcoes);
+        if (prefs[item.chave] && lista.value !== prefs[item.chave]) {
+          mudou(lista.value);
+          item.aoPerder?.();
+        }
+      };
+    }
     lista.addEventListener("change", () => mudou(lista.value));
     return criar("div", { className: "field" }, criar("label", { htmlFor: id, textContent: item.nome }), lista,
       ...(item.dica ? [criar("p", { className: "hint", textContent: item.dica })] : []));
@@ -180,6 +265,7 @@ window.familia = (() => {
     aplicarJanela()?.then((v) => (versao.textContent = `${nome} ${v}`)).catch(() => {});
   }
 
+  if (topo) barra();
   abertura();
-  return { iniciar, prefs: () => prefs };
+  return { iniciar, moldura, prefs: () => prefs };
 })();

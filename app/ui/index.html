@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="style.css" />
     <script src="familia.js" defer></script>
     <script src="app.js" defer></script>
+    <script src="pads.js" defer></script>
   </head>
   <body>
     <div id="abertura" class="abertura" data-estilo="som" aria-hidden="true">
@@ -49,7 +50,10 @@
             <circle cx="12" cy="12" r="2.5" fill="currentColor" />
           </svg>
           <span class="brand-name">Vozen</span>
-          <span class="brand-app">Estúdio de voz</span>
+        </div>
+        <div class="views" role="group" aria-label="Tela">
+          <button id="view-voice" type="button" aria-pressed="true">Voz</button>
+          <button id="view-pads" type="button" aria-pressed="false">Sons</button>
         </div>
         <div class="topbar-end">
           <span id="latency" title="Do microfone à saída, medido agora. O cabo virtual e o programa da chamada somam o deles."></span>
@@ -59,14 +63,14 @@
         </div>
       </header>
 
-      <nav class="side presets-col" aria-label="Predefinições">
+      <nav class="side presets-col in-voice" aria-label="Predefinições">
         <h2 class="side-title">Para falar</h2>
         <div class="presets" id="talk"></div>
         <h2 class="side-title">Para brincar</h2>
         <div class="presets" id="play"></div>
       </nav>
 
-      <main class="stage-col">
+      <main class="stage-col in-voice">
         <div class="scope">
           <canvas id="scope" role="img" aria-label="Volume dos últimos segundos: o que entra e o que sai"></canvas>
           <ul class="legend" aria-hidden="true">
@@ -88,7 +92,7 @@
         </div>
       </main>
 
-      <aside class="side settings-col" aria-label="Ajustes">
+      <aside class="side settings-col in-voice" aria-label="Ajustes">
         <section class="panel">
           <h2>Aparelhos</h2>
           <div class="field">
@@ -109,6 +113,17 @@
             <span class="pick">vb-audio.com/Cable</span>, instale, reinicie o computador e clique em
             Procurar de novo.
           </div>
+          <div id="cable-off" class="notice field" hidden>
+            <strong>O VB-Cable está desativado</strong>
+            Ele está instalado, mas desligado no Windows. Sem ele, sua voz não chega aos outros programas.
+            <div class="actions"><button id="enable-cable" class="btn primary" type="button">Ativar o cabo</button></div>
+          </div>
+          <div id="cable-manual" class="notice field" hidden>
+            <strong>Ative o cabo à mão</strong>
+            Na janela Som, clique com o botão direito em um espaço vazio, marque Mostrar dispositivos
+            desativados, depois clique com o direito em CABLE Input e escolha Ativar.
+            <div class="actions"><button id="sound-panel" class="btn" type="button">Abrir a janela Som</button></div>
+          </div>
           <div id="silent" class="notice field" hidden>
             <strong>O som do PC está indo para o cabo</strong>
             O VB-Cable virou a saída padrão do Windows, então você não ouve nada. Escolha seu fone ou
@@ -116,8 +131,9 @@
             <div class="actions"><button id="sound" class="btn" type="button">Abrir o som do Windows</button></div>
           </div>
           <div class="field">
-            <label for="phones">Fone para ouvir minha voz</label>
+            <label for="phones">Seu fone</label>
             <select id="phones"></select>
+            <p class="hint">Para você ouvir os sons e, se quiser, a sua voz.</p>
           </div>
         </section>
 
@@ -188,6 +204,74 @@
         </details>
       </aside>
 
+      <nav class="side presets-col in-pads" aria-label="Categorias">
+        <h2 class="side-title">Categorias</h2>
+        <div id="pad-groups" class="groups"></div>
+      </nav>
+
+      <main class="stage-col pads in-pads">
+        <div class="pads-top">
+          <input id="pad-search" class="text" type="search" placeholder="Procurar som" aria-label="Procurar som" />
+          <button id="pad-add" class="btn" type="button">Adicionar</button>
+          <button id="pad-record" class="btn" type="button">Gravar</button>
+        </div>
+        <div id="pad-recorder" class="recorder" hidden>
+          <span id="pad-record-text" role="status">O que você quer gravar?</span>
+          <div class="actions" id="pad-record-choose">
+            <button class="btn" type="button" data-source="voice">Minha voz</button>
+            <button class="btn" type="button" data-source="computer">Som do PC</button>
+            <button class="link" type="button" id="pad-record-cancel">Cancelar</button>
+          </div>
+          <div class="actions" id="pad-record-run" hidden>
+            <button class="btn primary" type="button" id="pad-record-keep">Parar e guardar</button>
+            <button class="link" type="button" id="pad-record-drop">Descartar</button>
+          </div>
+        </div>
+        <p id="pad-note" class="pad-note" role="status" hidden></p>
+        <div id="pad-grid" class="pad-grid"></div>
+        <div id="pad-empty" class="pad-empty" hidden></div>
+        <div id="pad-drop" class="pad-drop" aria-hidden="true">Solte para adicionar</div>
+      </main>
+
+      <aside class="side settings-col in-pads" aria-label="Ajustes dos sons">
+        <section class="panel">
+          <h2>Quem ouve</h2>
+          <div class="choices" id="pad-audience" role="group" aria-label="Quem ouve os sons">
+            <button type="button" data-value="both">Todos</button>
+            <button type="button" data-value="others">Só os outros</button>
+            <button type="button" data-value="me">Só eu</button>
+          </div>
+          <div class="field">
+            <div class="row"><label for="pad-others">Volume para os outros</label><output id="pad-others-out"></output></div>
+            <input id="pad-others" type="range" min="0" max="100" step="5" />
+          </div>
+          <div class="field">
+            <div class="row"><label for="pad-me">Volume no meu fone</label><output id="pad-me-out"></output></div>
+            <input id="pad-me" type="range" min="0" max="100" step="5" />
+          </div>
+        </section>
+        <section class="panel">
+          <h2>Ao tocar</h2>
+          <div class="field">
+            <div class="row"><label for="pad-duck">Abaixar minha voz</label><output id="pad-duck-out"></output></div>
+            <input id="pad-duck" type="range" min="0" max="30" step="3" />
+          </div>
+          <label class="switch">
+            <input id="pad-alone" type="checkbox" role="switch" />
+            <span class="track"></span>
+            <span>Um som por vez<small>O novo interrompe o anterior</small></span>
+          </label>
+          <label class="switch">
+            <input id="pad-level" type="checkbox" role="switch" />
+            <span class="track"></span>
+            <span>Igualar volumes<small>Aproxima sons altos e baixos</small></span>
+          </label>
+        </section>
+        <section class="panel">
+          <p class="hint">Calar corta só a sua voz: os sons continuam. Para cortar os sons, use Parar sons ou Ctrl+Alt+P.</p>
+        </section>
+      </aside>
+
       <footer class="dock">
         <button id="power" class="power" type="button" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
@@ -200,12 +284,16 @@
           <span id="detail">Clique em Ligar para começar</span>
         </div>
         <div class="dock-end">
+          <div class="transport">
+            <button type="button" class="btn" id="pad-pause" aria-pressed="false" disabled>Pausar</button>
+            <button type="button" class="btn" id="pad-stop" title="Ctrl+Alt+P, com qualquer programa na frente" disabled>Parar sons</button>
+          </div>
           <button type="button" class="btn" id="mute" aria-pressed="false" title="Ctrl+Alt+M, com qualquer programa na frente" disabled>Calar</button>
-          <div class="compare" role="group" aria-label="Comparar antes e depois">
+          <div class="compare in-voice" role="group" aria-label="Comparar antes e depois">
             <button type="button" class="btn" id="before" aria-pressed="false">Antes</button>
             <button type="button" class="btn" id="after" aria-pressed="true">Depois</button>
           </div>
-          <label class="switch">
+          <label class="switch in-voice">
             <input id="monitor" type="checkbox" role="switch" />
             <span class="track"></span>
             <span>Ouvir minha voz<small>Use fones</small></span>
@@ -213,5 +301,64 @@
         </div>
       </footer>
     </div>
+
+    <dialog id="editor" class="ajustes editor" aria-labelledby="editor-title">
+      <header>
+        <h2 id="editor-title">Editar som</h2>
+        <span id="editor-length" class="hint"></span>
+      </header>
+      <div class="ajustes-corpo">
+        <div class="cutter">
+          <canvas id="wave" role="img" aria-label="Forma de onda do som"></canvas>
+          <input id="cut-start" type="range" min="0" step="any" aria-label="Início" />
+          <input id="cut-end" type="range" min="0" step="any" aria-label="Fim" />
+        </div>
+        <div class="cut-times">
+          <span>Início <output id="cut-start-out"></output></span>
+          <button id="cut-reset" class="link" type="button">Usar o som inteiro</button>
+          <span>Fim <output id="cut-end-out"></output></span>
+        </div>
+        <div class="pair">
+          <div class="field"><label for="pad-name">Nome</label><input id="pad-name" class="text" maxlength="60" /></div>
+          <div class="field">
+            <label for="pad-category">Categoria</label>
+            <input id="pad-category" class="text" maxlength="30" list="pad-categories" placeholder="Sem categoria" />
+            <datalist id="pad-categories"></datalist>
+          </div>
+        </div>
+        <div class="field">
+          <span class="label" id="key-label">Atalho</span>
+          <div class="key-row">
+            <button id="pad-key" class="btn" type="button" aria-labelledby="key-label pad-key"></button>
+            <button id="pad-key-clear" class="link" type="button">Tirar</button>
+          </div>
+          <p id="pad-key-note" class="hint" role="status"></p>
+        </div>
+        <div class="pair three">
+          <div class="field">
+            <div class="row"><label for="pad-volume">Volume</label><output id="pad-volume-out"></output></div>
+            <input id="pad-volume" type="range" min="-30" max="12" step="1" />
+          </div>
+          <div class="field">
+            <div class="row"><label for="pad-fade-in">Entrada suave</label><output id="pad-fade-in-out"></output></div>
+            <input id="pad-fade-in" type="range" min="0" max="3" step="0.1" />
+          </div>
+          <div class="field">
+            <div class="row"><label for="pad-fade-out">Saída suave</label><output id="pad-fade-out-out"></output></div>
+            <input id="pad-fade-out" type="range" min="0" max="3" step="0.1" />
+          </div>
+        </div>
+        <label class="switch">
+          <input id="pad-repeat" type="checkbox" role="switch" />
+          <span class="track"></span>
+          <span>Repetir<small>Toca até você clicar de novo</small></span>
+        </label>
+      </div>
+      <footer>
+        <button id="pad-remove" class="btn" type="button">Excluir</button>
+        <button id="pad-listen" class="btn" type="button">Ouvir</button>
+        <button id="pad-done" class="btn primary" type="button">Pronto</button>
+      </footer>
+    </dialog>
   </body>
 </html>

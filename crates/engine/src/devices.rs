@@ -4,6 +4,18 @@ pub struct Devices {
     pub outputs: Vec<String>,
     /// Where Windows plays everything else.
     pub default_output: Option<String>,
+    pub cable: CableState,
+}
+
+/// The virtual cable as the user needs to know it.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum CableState {
+    #[default]
+    Missing,
+    /// Installed and turned off in Windows: `cable::enable` turns it on.
+    Disabled,
+    /// Index in `outputs`.
+    Ready(usize),
 }
 
 impl Devices {
@@ -21,6 +33,7 @@ impl Devices {
 
 #[cfg(windows)]
 pub fn list() -> Result<Devices, String> {
+    use crate::cable::Cable;
     use cpal::traits::{DeviceTrait, HostTrait};
     let host = cpal::default_host();
     let name = |dev: cpal::Device| {
@@ -32,16 +45,26 @@ pub fn list() -> Result<Devices, String> {
         .map_err(|_| "Erro ao listar entradas")?
         .map(name)
         .collect();
-    let outputs = host
+    let outputs: Vec<String> = host
         .output_devices()
         .map_err(|_| "Erro ao listar saídas")?
         .map(name)
         .collect();
+    let cable = match crate::cable::classify(&crate::cable::endpoints()?) {
+        Cable::Missing => CableState::Missing,
+        Cable::Disabled(_) => CableState::Disabled,
+        // The two lists are read one after the other: the name ties them together.
+        Cable::Ready(name) => outputs
+            .iter()
+            .position(|o| *o == name)
+            .map_or(CableState::Missing, CableState::Ready),
+    };
     let default_output = host.default_output_device().map(name);
     Ok(Devices {
         inputs,
         outputs,
         default_output,
+        cable,
     })
 }
 #[cfg(not(windows))]
@@ -65,7 +88,7 @@ mod tests {
         let d = Devices {
             inputs: vec!["Mic".into()],
             outputs: vec!["USB".into(), "Monitor".into()],
-            default_output: None,
+            ..Default::default()
         };
         assert_eq!(
             d.lines().collect::<Vec<_>>(),

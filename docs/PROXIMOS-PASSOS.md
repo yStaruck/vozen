@@ -48,4 +48,7 @@ Antes de commitar: `cargo fmt --check && cargo clippy --workspace -- -D warnings
 34. ✅ **Controle na CLI** [M2.08]: `--noise 80`, `--gate -50`, stdin `n 80` e `p -50`, VAD no medidor.
 35. ✅ **Janela mínima** [parte do M3]: `app/`.
 
+36. ✅ **Soundpad** [M4]: `crates/engine/src/{pad,sound,record}.rs`, `app/src-tauri/src/pads.rs`, `app/ui/pads.js`.
+37. **Sons no uso real**: chamada no Discord com outra pessoa ouvindo, jogo em tela cheia e atalho.
+
 Depois da 34: seguir o M2 e o M3 do plano.

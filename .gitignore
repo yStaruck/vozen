@@ -33,3 +33,4 @@ desktop.ini
 /app/src-tauri/target/
 /app/src-tauri/gen/
 /app/src-tauri/TERCEIROS.txt
+!crates/engine/tests/sons/*

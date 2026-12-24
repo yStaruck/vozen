@@ -1,7 +1,7 @@
 mod run;
 mod wav;
 use std::process::ExitCode;
-use vozen_engine::devices;
+use vozen_engine::devices::{self, CableState};
 
 fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {
@@ -12,8 +12,10 @@ fn main() -> ExitCode {
                 if list.inputs.is_empty() && list.outputs.is_empty() {
                     println!("Nenhum dispositivo encontrado.");
                 }
-                if let Some(index) = vozen_engine::cable::find_virtual_cable(&list.outputs) {
-                    println!("VB-Cable detectado na saída {index}.");
+                match list.cable {
+                    CableState::Ready(index) => println!("VB-Cable pronto na saída {index}."),
+                    CableState::Disabled => println!("VB-Cable instalado, mas desativado."),
+                    CableState::Missing => println!("VB-Cable não instalado."),
                 }
                 for line in list.lines() {
                     println!("{line}");
