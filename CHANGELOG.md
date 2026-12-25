@@ -4,6 +4,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Não lançado]
 
+## [0.3.0-beta.1] - 2026-12-25
+
+### Adicionado
+- **Volume automático**: a sua voz chega sempre na mesma altura, mesmo com o microfone baixo. Só aprende enquanto você fala, então a pausa não levanta o ruído, e não traz de volta quem o foco abaixou. Vem ligado; fica em **Limpeza**.
+- No terminal, `--auto on` para o mesmo ajuste.
+
+### Mudou
+- O palco ganhou o nome da predefinição em destaque e acende na cor dela quando o Vozen está ligado. A onda ocupa o palco inteiro.
+- Mesma aparência do Cam-men, o par do Vozen para a imagem.
+
 ## [0.2.1-beta.1] - 2026-12-25
 
 ### Corrigido
