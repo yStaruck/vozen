@@ -35,3 +35,4 @@ desktop.ini
 /app/src-tauri/TERCEIROS.txt
 !crates/engine/tests/sons/*
 /app/src-tauri/vb-cable/
+docs/vitrine/telas/

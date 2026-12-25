@@ -58,6 +58,7 @@ let before = false;
 let voiceUntil = 0;
 let gaps = 0;
 let gapsUntil = 0;
+let heardAt = 0;
 let startedAt = 0;
 let muted = false;
 let delayMs = 0;
@@ -157,10 +158,11 @@ function buildPresets() {
   }
 }
 
-function fill(select, names, wanted, emptyText) {
-  const options = names.map((name, i) => new Option(name, i));
+function fill(select, names, wanted, emptyText, skip = () => false) {
+  // Skipped names keep the others' numbers: the engine opens devices by position.
+  const options = names.map((name, i) => new Option(name, i)).filter((o) => !skip(o.textContent));
   if (wanted < 0 || emptyText) {
-    const empty = new Option(emptyText ?? (names.length ? "Escolha" : "Nenhum dispositivo encontrado"), "");
+    const empty = new Option(emptyText ?? (options.length ? "Escolha" : "Nenhum dispositivo encontrado"), "");
     empty.disabled = !emptyText;
     options.unshift(empty);
   }
@@ -172,6 +174,34 @@ const chosen = (id) => {
   const option = $(id).selectedOptions[0];
   return option && option.value !== "" ? { index: Number(option.value), name: option.textContent } : null;
 };
+
+// The far end of the cable carries what the Vozen sends: as a microphone it is always silent.
+const isCableEnd = (name) => /^CABLE Out(put)?\b/i.test(name);
+const wears = (name) => /fone|head|ear|buds/i.test(name ?? "");
+
+/** Says, next to the phones, whether the voice is coming out there and why not. */
+function explainPhones() {
+  const phones = chosen("phones");
+  const same = phones !== null && phones.index === chosen("output")?.index;
+  const on = $("monitor").checked;
+  $("hear").hidden = !phones || same || on;
+  $("phones-hint").textContent = !phones
+    ? "Escolha o fone para ouvir os sons e a sua voz."
+    : same
+      ? "Os outros não vão ouvir: Enviar para também está neste fone. Troque para CABLE Input."
+      : on
+        ? running
+          ? "Sua voz está saindo aqui."
+          : "Sua voz sai aqui quando você ligar."
+        : "Só os sons saem aqui. Sua voz está desligada no fone.";
+}
+
+function hear(on) {
+  $("monitor").checked = on;
+  save("hear", on);
+  explainPhones();
+  apply();
+}
 
 let cable = null;
 let cableOff = false;
@@ -185,7 +215,8 @@ function explainOutput() {
   $("hint").hidden = out === "" || (cable === null && !running);
   $("hint").textContent = isCable
     ? "No Discord, no jogo ou na reunião, escolha CABLE Output como microfone."
-    : "Você vai ouvir a própria voz nesta saída. Use fones para não dar microfonia.";
+    : "Só você ouve nesta saída. Para o Discord ou o jogo, envie para CABLE Input.";
+  explainPhones();
 }
 
 function uniqueIndex(names, name) {
@@ -205,7 +236,11 @@ async function refresh() {
     cableOff = Boolean(list.cable_off);
     if (!cableOff) cableManual = false;
     $("silent").hidden = !list.cable_is_default;
-    fill($("input"), list.inputs, uniqueIndex(list.inputs, saved.input));
+    // Without a usable choice, start from the microphone Windows already uses.
+    const usable = saved.input != null && !isCableEnd(saved.input) && list.inputs.includes(saved.input);
+    const mic = usable ? saved.input : saved.input === null ? null : list.default_input;
+    const known = mic != null && !isCableEnd(mic) ? uniqueIndex(list.inputs, mic) : -1;
+    fill($("input"), list.inputs, known, undefined, isCableEnd);
     const last = uniqueIndex(list.outputs, saved.output);
     // null marks a manual choice with an ambiguous name.
     const suggest = saved.output !== null && !list.outputs.includes(saved.output) && cable !== null;
@@ -213,6 +248,7 @@ async function refresh() {
     // Until the user chooses, the phones are where Windows plays everything else.
     const usual = list.default_output == null || list.default_output === cable ? -1 : list.default_output;
     fill($("phones"), list.outputs, saved.phones === undefined ? usual : uniqueIndex(list.outputs, saved.phones), "Nenhum");
+    if (!running) $("monitor").checked = saved.hear === true && wears(chosen("phones")?.name);
     if (!running) idle();
   } catch (e) {
     tell("Sem dispositivos", String(e), true);
@@ -327,8 +363,8 @@ async function watch(id) {
   }
   if (l.monitor_failed && phonesOpen !== null) {
     $("monitor").checked = false;
-    $("phones").value = "";
     phonesOpen = null;
+    explainPhones();
     apply();
   }
   window.vozen.playing?.(l.playing ?? [], l.paused);
@@ -349,12 +385,18 @@ async function watch(id) {
   // Devices stumble while they open: a gap in the first moments is not worth a warning.
   if (l.gaps > gaps && now - startedAt > 1500) gapsUntil = now + 4000;
   gaps = l.gaps;
+  // Even a quiet room gives a real microphone some hiss: digital silence means the wrong one.
+  if (l.input > -90) heardAt = now;
   const state = muted ? "Microfone calado" : before ? "Som original" : "Ligado";
   if (now < gapsUntil) tell(state, "O som falhou. Feche programas pesados se continuar.", true);
   else if (muted) tell(state, "Só os sons saem. Ctrl+Alt+M volta a falar.", true);
+  else if (now - heardAt > 4000) tell("Microfone sem som", "Nada chega deste microfone. Confira se ele está mudo ou escolha outro.", true);
   else if (held.in > -3) tell(state, "Sua voz está estourando. Diminua o volume do microfone.", true);
   else if (l.monitor_failed) tell(state, "Retorno desligado. Confira o fone em Aparelhos.", true);
-  else if ($("monitor").checked) tell(state, "Você está se ouvindo. Sem fones pode dar apito.", true);
+  else if ($("monitor").checked && phonesOpen !== null) {
+    if (wears(chosen("phones")?.name)) tell(state, before ? "Você está se ouvindo sem tratamento" : "Você está se ouvindo no fone");
+    else tell(state, "Você está se ouvindo. Sem fones pode dar apito.", true);
+  }
   else tell(state, before ? "Os outros ouvem sua voz sem tratamento" : "Os outros ouvem a voz tratada");
   setTimeout(() => watch(id), 33);
 }
@@ -377,7 +419,7 @@ async function start() {
     // A storage failure must not leave the engine running without meters.
   }
   gaps = gapsUntil = voiceUntil = 0;
-  startedAt = performance.now();
+  startedAt = heardAt = performance.now();
   show(true);
   watch(++session);
 }
@@ -493,11 +535,13 @@ for (const id of switches) {
 for (const id of ["input", "output", "phones"]) {
   $(id).addEventListener("change", () => {
     remember(id, chosen(id)?.name ?? null);
+    // Picking headphones is asking to hear yourself; speakers could whistle, so they wait.
+    if (id === "phones" && wears(chosen(id)?.name) && chosen(id).index !== chosen("output")?.index) hear(true);
     explainOutput();
     if (id === "phones") reopen();
   });
 }
-// Never remembered: hearing yourself always starts off, to avoid a surprise whistle.
+// Remembered only for headphones: on speakers it always starts off, to avoid a surprise whistle.
 $("monitor").addEventListener("change", () => {
   if ($("monitor").checked && !chosen("phones")) {
     $("monitor").checked = false;
@@ -510,7 +554,12 @@ $("monitor").addEventListener("change", () => {
     tell($("state").textContent, "Sua voz já sai nesse fone, pela opção Enviar para.", true);
     return;
   }
-  apply();
+  hear($("monitor").checked);
+  reopen();
+});
+$("hear").addEventListener("click", () => {
+  hear(true);
+  reopen();
 });
 for (const [id, original] of [["before", true], ["after", false]]) {
   $(id).addEventListener("click", () => {

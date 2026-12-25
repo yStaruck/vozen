@@ -2,6 +2,8 @@
 pub struct Devices {
     pub inputs: Vec<String>,
     pub outputs: Vec<String>,
+    /// The microphone Windows uses.
+    pub default_input: Option<String>,
     /// Where Windows plays everything else.
     pub default_output: Option<String>,
     pub cable: CableState,
@@ -60,9 +62,11 @@ pub fn list() -> Result<Devices, String> {
             .map_or(CableState::Missing, CableState::Ready),
     };
     let default_output = host.default_output_device().map(name);
+    let default_input = host.default_input_device().map(name);
     Ok(Devices {
         inputs,
         outputs,
+        default_input,
         default_output,
         cable,
     })

@@ -4,7 +4,7 @@
 [package]
 name = "vozen-app"
 description = "Vozen window"
-version = "0.2.0-beta.1"
+version = "0.2.1-beta.1"
 edition = "2021"
 license-file = "../../LICENSE"
 repository = "https://github.com/yStaruck/vozen"
