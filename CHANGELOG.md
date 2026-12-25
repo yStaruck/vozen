@@ -4,9 +4,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Não lançado]
 
-## [0.3.0-beta.1] - 2026-12-25
+## [0.4.0-beta.1] - 2026-12-25
 
 ### Adicionado
+- **Gravar**, ao lado de Calar: guarda em **Músicas\Vozen** o que os outros ouvem, a sua voz e os sons juntos, por até 11 horas. A aba **Gravação** mostra o tempo e a lista, para ouvir, renomear ou apagar.
+- **Bandeja**: fechar a janela não desliga mais o Vozen. Para encerrar, clique com o botão direito no ícone e escolha **Fechar aplicativo**.
 - **Volume automático**: a sua voz chega sempre na mesma altura, mesmo com o microfone baixo. Só aprende enquanto você fala, então a pausa não levanta o ruído, e não traz de volta quem o foco abaixou. Vem ligado; fica em **Limpeza**.
 - No terminal, `--auto on` para o mesmo ajuste.
 

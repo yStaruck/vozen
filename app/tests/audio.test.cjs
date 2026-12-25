@@ -35,7 +35,7 @@ async function studio(saved = {}, inputs = ["Mic"], outputs = ["Cabo", "Fone"], 
     localStorage: { getItem: () => JSON.stringify(saved), setItem: (_, s) => Object.assign(saved, JSON.parse(s)) },
     familia: { iniciar: noop, prefs: () => ({ ligarAoAbrir: true }) },
     getComputedStyle: () => ({ getPropertyValue: noop }),
-    performance: { now: () => clock.now }, setTimeout: (fn) => timers.push(fn),
+    performance: { now: () => clock.now }, setTimeout: (fn) => timers.push(fn), setInterval: () => 1, clearInterval: noop,
   });
   vm.runInContext(source, ui);
   await flush();
@@ -234,4 +234,44 @@ test("se ouvir no fone não é alerta; na caixa de som é", async () => {
   await flush();
   await tick();
   assert.match(get("detail").textContent, /apito/);
+});
+
+test("gravar a sessão: começa, mostra o tempo, salva ao desligar e diz onde ficou", async () => {
+  const stamps = [];
+  const answers = { session_start: ({ stamp }) => { stamps.push(stamp); }, session_end: () => "Vozen x.wav" };
+  const { get, tick, calls } = await studio({ input: "Mic", output: "Cabo" }, undefined, undefined, undefined, answers);
+  assert.equal(get("take").disabled, false);
+  await get("take").click();
+  assert.match(stamps[0], /^\d{4}-\d\d-\d\d \d\d-\d\d-\d\d$/);
+  assert.match(get("take-label").textContent, /^Parar 0:0/);
+  await tick();
+  assert.match(get("detail").textContent, /^Gravando/);
+  await get("power").click();
+  await flush();
+  assert.ok(calls.indexOf("session_end") < calls.lastIndexOf("stop"), "fecha o arquivo antes de desligar o motor");
+  assert.equal(get("take-label").textContent, "Gravar");
+  assert.match(get("detail").textContent, /Vozen x\.wav/);
+  assert.equal(get("take").disabled, true);
+});
+
+test("gravação que falha explica e deixa tentar de novo", async () => {
+  const answers = { session_start: () => { throw "Não consegui criar a pasta"; } };
+  const { get, tick } = await studio({ input: "Mic", output: "Cabo" }, undefined, undefined, undefined, answers);
+  await get("take").click();
+  assert.equal(get("take-label").textContent ?? "Gravar", "Gravar");
+  await tick();
+  assert.equal(get("detail").textContent, "Não consegui criar a pasta");
+  assert.equal(get("take").disabled, false);
+});
+
+test("os arquivos da tela não disputam o mesmo nome de função", () => {
+  const seen = new Map();
+  for (const file of ["familia.js", "app.js", "gravacoes.js", "pads.js"]) {
+    const text = readFileSync(require.resolve(`../ui/${file}`), "utf8");
+    for (const [, name] of text.matchAll(/^(?:async )?function (\w+)|^(?:const|let) \w+/gm)) {
+      if (!name) continue;
+      assert.equal(seen.get(name), undefined, `${name} está em ${seen.get(name)} e em ${file}`);
+      seen.set(name, file);
+    }
+  }
 });

@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Window for the engine. Every command here runs outside the audio threads.
+mod bandeja;
 mod janela;
 mod pads;
+mod sessao;
 mod vbcable;
 
 use serde::{Deserialize, Serialize};
@@ -391,10 +393,7 @@ fn main() {
     tauri::Builder::default()
         // First plugin: a second copy would send the voice to the same output twice.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            bandeja::mostrar(app);
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -424,8 +423,11 @@ fn main() {
                 .build(),
         )
         .manage(App::default())
+        .manage(sessao::Session::default())
         .setup(|app| {
             janela::setup(app, (1200.0, 780.0), (400.0, 520.0))?;
+            // Sem bandeja, o X volta a fechar o app de verdade.
+            let _ = bandeja::setup(app, "Vozen");
             watch_devices(app.handle().clone());
             open_pads(app)?;
             Ok(())
@@ -458,8 +460,22 @@ fn main() {
             vbcable::cable_site,
             janela::window_prefs,
             janela::janela_acao,
-            janela::janela_encaixe
+            janela::janela_encaixe,
+            bandeja::bandeja_estado,
+            sessao::session_start,
+            sessao::session_end,
+            sessao::session_folder,
+            sessao::session_list,
+            sessao::session_play,
+            sessao::session_rename,
+            sessao::session_remove
         ])
-        .run(tauri::generate_context!())
-        .expect("a janela não abriu");
+        .build(tauri::generate_context!())
+        .expect("a janela não abriu")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                use tauri::Manager;
+                let _ = sessao::finish(&app.state::<sessao::Session>(), &app.state::<pads::Pads>());
+            }
+        });
 }

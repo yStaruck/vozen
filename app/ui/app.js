@@ -268,6 +268,9 @@ async function refresh() {
 function show(on) {
   running = on;
   document.body.classList.toggle("on", on);
+  $("take").disabled = !on;
+  tape(taking());
+  window.familia?.bandeja?.(`Vozen: ${on ? "ligado" : "desligado"}`);
   $("power").setAttribute("aria-pressed", on);
   $("power-label").textContent = on ? "Desligar" : "Ligar";
   for (const id of ["input", "output", "refresh"]) $(id).disabled = on;
@@ -407,6 +410,8 @@ async function watch(id) {
   else if (now - heardAt > 4000) tell("Microfone sem som", "Nada chega deste microfone. Confira se ele está mudo ou escolha outro.", true);
   else if (held.in > -3) tell(state, "Sua voz está estourando. Diminua o volume do microfone.", true);
   else if (l.monitor_failed) tell(state, "Retorno desligado. Confira o fone em Aparelhos.", true);
+  else if (now < takeNews[1] && takeNews[0]) tell(state, takeNews[0]);
+  else if (taking()) tell(state, "Gravando a sua voz e os sons, como os outros ouvem");
   else if ($("monitor").checked && phonesOpen !== null) {
     if (wears(chosen("phones")?.name)) tell(state, before ? "Você está se ouvindo sem tratamento" : "Você está se ouvindo no fone");
     else tell(state, "Você está se ouvindo. Sem fones pode dar apito.", true);
@@ -438,11 +443,71 @@ async function start() {
   watch(++session);
 }
 
+/* ---------- session recording: what the others hear, to a file ---------- */
+
+let takeTimer = 0;
+let takeName = "";
+let takeNews = ["", 0];
+const taking = () => takeTimer !== 0;
+
+function paintTake(text) {
+  $("take").setAttribute("aria-pressed", taking());
+  $("take-label").textContent = text;
+}
+
+/** The Recording tab lives in gravacoes.js and shows the same state. */
+const tape = (live, seconds) => typeof paintTape === "function" && paintTape(live, seconds);
+
+async function startTake() {
+  const d = new Date();
+  const two = (n) => String(n).padStart(2, "0");
+  const day = [d.getFullYear(), two(d.getMonth() + 1), two(d.getDate())].join("-");
+  const stamp = `${day} ${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}`;
+  await invoke("session_start", { stamp });
+  takeName = `Vozen ${stamp}`;
+  const show = () => {
+    const s = Math.floor((Date.now() - d) / 1000);
+    paintTake(`Parar ${Math.floor(s / 60)}:${two(s % 60)}`);
+    tape(true, s);
+  };
+  takeTimer = setInterval(show, 500);
+  show();
+}
+
+async function endTake() {
+  if (!taking()) return;
+  clearInterval(takeTimer);
+  takeTimer = 0;
+  takeName = "";
+  paintTake("Gravar");
+  tape(false);
+  try {
+    const file = await invoke("session_end");
+    takeNews = [file ? `Gravação salva em Músicas, pasta Vozen: ${file}` : "", performance.now() + 8000];
+  } catch (e) {
+    takeNews = [String(e), performance.now() + 8000];
+  }
+  if (typeof loadTakes === "function") await loadTakes();
+}
+
+$("take").addEventListener("click", async () => {
+  $("take").disabled = true;
+  try {
+    await (taking() ? endTake() : startTake());
+  } catch (e) {
+    takeNews = [String(e), performance.now() + 8000];
+  }
+  $("take").disabled = !running;
+});
+
 async function stop() {
   session++;
+  const recorded = taking();
+  await endTake();
   await invoke("stop");
   show(false);
   idle();
+  if (recorded) tell("Desligado", takeNews[0]);
   if (devicesPending) {
     devicesPending = false;
     await refresh();

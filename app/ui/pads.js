@@ -15,14 +15,17 @@ const cards = new Map();
 /* ---------- view ---------- */
 
 function view(name) {
+  const is = { voice: "view-voice", pads: "view-pads", takes: "view-takes" };
   document.body.classList.toggle("pads-view", name === "pads");
-  $("view-voice").setAttribute("aria-pressed", name !== "pads");
-  $("view-pads").setAttribute("aria-pressed", name === "pads");
+  document.body.classList.toggle("takes-view", name === "takes");
+  for (const [key, id] of Object.entries(is)) $(id).setAttribute("aria-pressed", key === name);
   save("view", name);
-  if (name !== "pads") draw();
+  if (name === "voice") draw();
+  if (name === "takes") loadTakes();
 }
 $("view-voice").addEventListener("click", () => view("voice"));
 $("view-pads").addEventListener("click", () => view("pads"));
+$("view-takes").addEventListener("click", () => view("takes"));
 
 let noteTimer = 0;
 function note(text, bad = false) {
@@ -612,5 +615,5 @@ addEventListener("keydown", (e) => {
 
 paintOptions();
 sendOptions();
-view(saved.view === "pads" ? "pads" : "voice");
+view(["pads", "takes"].includes(saved.view) ? saved.view : "voice");
 loadSounds().catch((e) => note(String(e), true));

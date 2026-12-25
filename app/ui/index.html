@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="style.css" />
     <script src="familia.js" defer></script>
     <script src="app.js" defer></script>
+    <script src="gravacoes.js" defer></script>
     <script src="pads.js" defer></script>
   </head>
   <body>
@@ -54,6 +55,7 @@
         <div class="views" role="group" aria-label="Tela">
           <button id="view-voice" type="button" aria-pressed="true">Voz</button>
           <button id="view-pads" type="button" aria-pressed="false">Sons</button>
+          <button id="view-takes" type="button" aria-pressed="false">Gravação</button>
         </div>
         <div class="topbar-end">
           <span id="latency" title="Do microfone à saída, medido agora. O cabo virtual e o programa da chamada somam o deles."></span>
@@ -226,7 +228,7 @@
         <div class="pads-top">
           <input id="pad-search" class="text" type="search" placeholder="Procurar som" aria-label="Procurar som" />
           <button id="pad-add" class="btn" type="button">Adicionar</button>
-          <button id="pad-record" class="btn" type="button">Gravar</button>
+          <button id="pad-record" class="btn" type="button">Gravar um som</button>
         </div>
         <div id="pad-recorder" class="recorder" hidden>
           <span id="pad-record-text" role="status">O que você quer gravar?</span>
@@ -285,6 +287,32 @@
         </section>
       </aside>
 
+      <main class="stage-col tapes in-takes">
+        <div class="tape-top">
+          <div>
+            <strong id="tape-time">0:00</strong>
+            <span id="tape-state" role="status">Ligue o Vozen para gravar</span>
+          </div>
+          <button type="button" class="btn" id="tape" aria-pressed="false" disabled><i></i><span id="tape-label">Gravar</span></button>
+        </div>
+        <p id="tape-note" class="pad-note" role="status" hidden></p>
+        <ul id="tape-list" class="tape-list" aria-label="Gravações"></ul>
+        <p id="tape-empty" class="tape-empty">Suas gravações aparecem aqui.</p>
+      </main>
+
+      <aside class="side settings-col in-takes" aria-label="Sobre a gravação">
+        <section class="panel">
+          <h2>O que entra</h2>
+          <p class="hint">Sua voz, com a predefinição escolhida em Voz, e os sons, no volume que os outros ouvem.</p>
+          <p class="hint">Sons marcados como “Só eu” ficam de fora.</p>
+        </section>
+        <section class="panel">
+          <h2>Onde fica</h2>
+          <p class="hint">Em Músicas, na pasta Vozen, em WAV. Uma hora ocupa cerca de 350 MB.</p>
+          <button type="button" class="btn" id="tape-folder">Abrir a pasta</button>
+        </section>
+      </aside>
+
       <footer class="dock">
         <button id="power" class="power" type="button" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
@@ -301,12 +329,15 @@
             <button type="button" class="btn" id="pad-pause" aria-pressed="false" disabled>Pausar</button>
             <button type="button" class="btn" id="pad-stop" title="Ctrl+Alt+P, com qualquer programa na frente" disabled>Parar sons</button>
           </div>
+          <div class="take">
+            <button type="button" class="btn" id="take" title="Grava o que os outros ouvem: sua voz e os sons" disabled><i></i><span id="take-label">Gravar</span></button>
+          </div>
           <button type="button" class="btn" id="mute" aria-pressed="false" title="Ctrl+Alt+M, com qualquer programa na frente" disabled>Calar</button>
           <div class="compare in-voice" role="group" aria-label="Comparar antes e depois">
             <button type="button" class="btn" id="before" aria-pressed="false">Antes</button>
             <button type="button" class="btn" id="after" aria-pressed="true">Depois</button>
           </div>
-          <label class="switch in-voice">
+          <label class="switch no-pads">
             <input id="monitor" type="checkbox" role="switch" />
             <span class="track"></span>
             <span>Ouvir minha voz<small>Use fones</small></span>

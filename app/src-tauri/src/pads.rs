@@ -347,6 +347,21 @@ impl Pads {
         lock(&self.remote).1 = None;
     }
 
+    /// Starts handing over what the others hear, with the number of the engine session.
+    pub fn begin_mix(&self) -> Option<(usize, rtrb::Consumer<f32>)> {
+        let mut slot = lock(&self.remote);
+        let rx = slot.1.as_mut()?.begin_mix()?;
+        Some((slot.0, rx))
+    }
+
+    pub fn end_mix(&self, engine: usize, rx: rtrb::Consumer<f32>) {
+        let mut slot = lock(&self.remote);
+        // A newer engine session has a queue of its own.
+        if let (true, Some(remote)) = (slot.0 == engine, &mut slot.1) {
+            remote.end_mix(rx);
+        }
+    }
+
     pub fn playing(&self) -> Vec<(u32, f32)> {
         let mut slot = lock(&self.remote);
         slot.1.as_mut().map_or_else(Vec::new, |r| {

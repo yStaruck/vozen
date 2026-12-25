@@ -238,7 +238,9 @@
 }
 
 body:not(.pads-view) .in-pads,
-.pads-view .in-voice {
+body:not(.takes-view) .in-takes,
+.pads-view .no-pads,
+:is(.pads-view, .takes-view) .in-voice {
   display: none;
 }
 
@@ -699,4 +701,174 @@ body:not(.pads-view, .sounding) .transport {
 
 #hear-row {
   margin-top: var(--s2);
+}
+
+/* gravação da sessão */
+.take {
+  display: flex;
+  gap: var(--s1);
+}
+
+#take {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-variant-numeric: tabular-nums;
+}
+
+#take i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--danger, oklch(0.7 0.18 25));
+}
+
+#take[aria-pressed="true"] {
+  border-color: oklch(0.7 0.18 25 / 0.7);
+  background: oklch(0.7 0.18 25 / 0.16);
+}
+
+#take[aria-pressed="true"] i {
+  border-radius: 2px;
+}
+
+.icone-btn {
+  display: grid;
+  width: 36px;
+  padding: 0;
+  place-items: center;
+}
+
+.icone-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+/* ---------- aba Gravação ---------- */
+
+.tapes {
+  grid-column: 1 / 3;
+  gap: var(--s4);
+  justify-content: flex-start;
+  align-items: stretch;
+}
+
+.tape-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+}
+
+#tape-time {
+  display: block;
+  font: 600 clamp(48px, 7vw, 88px) / 1 var(--titular);
+  font-variant-numeric: tabular-nums;
+}
+
+#tape-state {
+  color: var(--soft);
+}
+
+#tape {
+  min-width: 176px;
+  min-height: 48px;
+}
+
+#tape i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--red);
+}
+
+.taping #tape i {
+  border-radius: 2px;
+}
+
+.taping #tape {
+  border-color: var(--red);
+}
+
+.tape-list {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tape-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto repeat(3, auto);
+  align-items: center;
+  gap: var(--s2);
+  min-height: 52px;
+  padding: 7px var(--s2) 7px var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+
+.tape-name :is(strong, small) {
+  display: block;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tape-name small,
+.tape-length,
+.tape-empty {
+  color: var(--soft);
+  font-size: var(--t-s);
+}
+
+.tape-length {
+  margin-right: var(--s2);
+  font-variant-numeric: tabular-nums;
+}
+
+.tape-empty {
+  margin: 0;
+}
+
+@media (max-width: 1019px) {
+  .tapes {
+    grid-column: 1 / -1;
+  }
+
+  .takes-view .settings-col {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 639px) {
+  .tape-list li {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+
+  .tape-length {
+    grid-column: 2 / -1;
+    justify-self: end;
+  }
+
+  .tape-list .btn:nth-of-type(1) {
+    grid-column: 2;
+  }
+}
+
+#tape-folder {
+  margin-top: var(--s3);
+}
+
+/* o botão grande já está na tela */
+.takes-view .take {
+  display: none;
 }

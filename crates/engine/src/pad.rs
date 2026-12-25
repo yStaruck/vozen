@@ -21,6 +21,8 @@ const RELEASE: f32 = 1.0 / 720.0;
 const EDGE: usize = 96;
 /// Room for the recorder to be half a second late.
 const TAP: usize = 24_000;
+/// Two seconds: a session is written to disk, and disks stall.
+const MIX: usize = 96_000;
 
 pub type Samples = Arc<[i16]>;
 
@@ -112,6 +114,8 @@ pub struct Remote {
     status: Arc<Status>,
     tap: Option<Consumer<f32>>,
     tapping: Arc<AtomicBool>,
+    mix: Option<Consumer<f32>>,
+    mixing: Arc<AtomicBool>,
 }
 
 impl Remote {
@@ -145,6 +149,17 @@ impl Remote {
         while rx.pop().is_ok() {}
         self.tapping.store(true, Relaxed);
         Some(rx)
+    }
+    /// Same as [`Remote::begin_tap`], for everything the others hear.
+    pub fn begin_mix(&mut self) -> Option<Consumer<f32>> {
+        let mut rx = self.mix.take()?;
+        while rx.pop().is_ok() {}
+        self.mixing.store(true, Relaxed);
+        Some(rx)
+    }
+    pub fn end_mix(&mut self, rx: Consumer<f32>) {
+        self.mixing.store(false, Relaxed);
+        self.mix = Some(rx);
     }
     pub fn end_tap(&mut self, rx: Consumer<f32>) {
         self.tapping.store(false, Relaxed);
@@ -203,6 +218,8 @@ pub struct Mixer {
     params: Arc<PadParams>,
     tap: Producer<f32>,
     tapping: Arc<AtomicBool>,
+    mix: Producer<f32>,
+    mixing: Arc<AtomicBool>,
     voices: [Option<Voice>; VOICES],
     others: f32,
     me: f32,
@@ -218,12 +235,16 @@ pub fn pair(params: Arc<PadParams>) -> (Remote, Mixer) {
     let (tap_tx, tap_rx) = RingBuffer::new(TAP);
     let status: Arc<Status> = Arc::default();
     let tapping: Arc<AtomicBool> = Arc::default();
+    let (mix_tx, mix_rx) = RingBuffer::new(MIX);
+    let mixing: Arc<AtomicBool> = Arc::default();
     let remote = Remote {
         tx,
         trash: trash_rx,
         status: status.clone(),
         tap: Some(tap_rx),
         tapping: tapping.clone(),
+        mix: Some(mix_rx),
+        mixing: mixing.clone(),
     };
     let mixer = Mixer {
         rx,
@@ -231,6 +252,8 @@ pub fn pair(params: Arc<PadParams>) -> (Remote, Mixer) {
         status,
         tap: tap_tx,
         tapping,
+        mix: mix_tx,
+        mixing,
         voices: Default::default(),
         others: params.others.load(),
         me: params.me.load(),
@@ -301,6 +324,15 @@ impl Mixer {
         if self.tapping.load(Relaxed) {
             for &x in voice {
                 let _ = self.tap.push(x);
+            }
+        }
+    }
+
+    /// Copies what the others hear to a session recording in progress.
+    pub fn record_mix(&mut self, block: &[f32]) {
+        if self.mixing.load(Relaxed) {
+            for &x in block {
+                let _ = self.mix.push(x);
             }
         }
     }

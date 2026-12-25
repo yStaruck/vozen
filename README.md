@@ -26,6 +26,8 @@
 
 **Sete vozes para brincar.** Grave, aguda, robô, rádio, caverna, monstro e sussurro, com a intensidade que você quiser.
 
+**Grave tudo junto.** A aba Gravação guarda sua voz e os sons em um arquivo só, para karaokê, trechos de podcast ou para ouvir como você soa.
+
 <br>
 
 <img src="docs/img/caminho.webp" alt="Seu microfone entra no Vozen, que envia a voz ao Discord ou ao jogo pelo CABLE Output" width="100%">
@@ -41,6 +43,7 @@ Para se ouvir, escolha o seu fone em **Seu fone** e ligue **Ouvir minha voz**.
 ## Bom saber
 
 - O áudio não sai do seu computador.
+- Fechar a janela não desliga o Vozen: ele segue na bandeja. Para encerrar, clique com o botão direito no ícone e escolha **Fechar aplicativo**.
 - O instalador ainda não tem assinatura digital, e o Windows pode avisar. Confira o SHA-256 publicado com ele.
 - O Vozen não separa duas pessoas falando ao mesmo tempo.
 - O [VB-CABLE](https://www.vb-cable.com) é da VB-Audio e é donationware: se for útil, contribua. Uso em empresa pede [licença](https://vb-audio.com/Services/licensing.htm).

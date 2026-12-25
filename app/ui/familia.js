@@ -31,6 +31,9 @@ window.familia = (() => {
     else document.documentElement.style.removeProperty("--tom");
   }
 
+  /** Texto do ícone da bandeja: com a janela fechada, é ele que diz se o app está ligado. */
+  const bandeja = (texto) => invoke?.("bandeja_estado", { texto })?.catch?.(() => {});
+
   const criar = (tag, props = {}, ...filhos) => {
     const no = Object.assign(document.createElement(tag), props);
     no.append(...filhos);
@@ -57,6 +60,7 @@ window.familia = (() => {
     svg.append(linha);
     botao.replaceChildren(svg);
     botao.setAttribute("aria-label", nome);
+    if (desenho === "fechar") botao.title = nome;
   }
 
   const agir = (acao) => invoke?.("janela_acao", { acao });
@@ -70,7 +74,7 @@ window.familia = (() => {
 
   function barra() {
     const grupo = criar("div", { className: "janela-botoes" });
-    for (const [acao, desenho, nome] of [["minimizar", "minimizar", "Minimizar"], ["alternar", "maximizar", "Maximizar"], ["fechar", "fechar", "Fechar"]]) {
+    for (const [acao, desenho, nome] of [["minimizar", "minimizar", "Minimizar"], ["alternar", "maximizar", "Maximizar"], ["fechar", "fechar", "Fechar a janela (continua na bandeja)"]]) {
       const botao = criar("button", { type: "button", className: `janela-${acao}` });
       desenhar(botao, desenho, nome);
       botao.addEventListener("click", () => agir(acao));
@@ -276,5 +280,5 @@ window.familia = (() => {
 
   if (topo) barra();
   abertura();
-  return { iniciar, moldura, palco, prefs: () => prefs };
+  return { iniciar, moldura, palco, bandeja, prefs: () => prefs };
 })();
