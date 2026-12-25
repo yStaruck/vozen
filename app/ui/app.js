@@ -431,6 +431,24 @@ async function enableCable() {
   $("enable-cable").disabled = false;
 }
 
+async function offerCable() {
+  if (!(await invoke("cable_bundled").catch(() => false))) return;
+  $("install-cable").hidden = false;
+  $("cable-steps").textContent = "Ele vem junto do Vozen. O Windows vai pedir sua permissão e abrir o instalador da VB-Audio.";
+}
+
+async function installCable() {
+  $("install-cable").disabled = true;
+  try {
+    await invoke("install_cable");
+    $("cable-steps").textContent = "Na janela da VB-Audio, clique em Install Driver. Depois, reinicie o computador.";
+    tell("Instalador do VB-CABLE aberto", "Ao terminar, reinicie o computador.");
+  } catch (e) {
+    tell("O VB-CABLE não foi instalado", String(e), true);
+  }
+  $("install-cable").disabled = false;
+}
+
 // Called by the app when Windows adds, removes, turns on or turns off a device.
 let devicesPending = false;
 window.vozen = {
@@ -522,6 +540,9 @@ $("refresh").addEventListener("click", refresh);
 $("sound").addEventListener("click", () => invoke("sound_settings", { classic: false }));
 $("sound-panel").addEventListener("click", () => invoke("sound_settings", { classic: true }));
 $("enable-cable").addEventListener("click", enableCable);
+$("install-cable").addEventListener("click", installCable);
+$("cable-site").addEventListener("click", () => invoke("cable_site").catch((e) => tell("O site não abriu", String(e), true)));
+offerCable();
 // Back from the Windows sound page: the notice goes away by itself.
 window.addEventListener("focus", () => !running && !busy && !$("silent").hidden && refresh());
 $("power").addEventListener("click", () => exclusive(running ? stop : start));

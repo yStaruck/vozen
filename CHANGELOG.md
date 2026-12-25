@@ -4,7 +4,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Não lançado]
 
+## [0.2.0-beta.1] - 2026-12-25
+
 ### Adicionado
+- **Instalar o VB-CABLE** pelo Vozen: o pacote original da VB-Audio vem no instalador, é conferido arquivo por arquivo e só roda se você pedir.
 - **Sons (soundpad):** biblioteca com categorias, busca e favoritos; WAV, MP3, OGG e FLAC por arquivo ou arrastando; atalho global por som; quem ouve (todos, só os outros, só eu) com volumes separados.
 - Edição de cada som: corte sobre a forma de onda, volume, entrada e saída suaves, repetir.
 - Gravar um trecho da sua voz ou do som do PC, que já abre para cortar.

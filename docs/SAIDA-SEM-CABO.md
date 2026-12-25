@@ -2,6 +2,8 @@
 
 Revisado em 24/12/2026 com as páginas atuais da Microsoft e da VB-Audio. Nenhum driver foi escrito, instalado ou testado. Preços mudam: confira os links antes de decidir.
 
+> **Decisão de 25/12/2026:** opção 2. O instalador leva o pacote original do VB-CABLE, com crédito e aviso de donationware, e a pessoa o instala por um botão.
+
 ## Resposta curta
 
 **Faz sentido como ideia, mas não agora.** Escrever o driver é a parte menor. O que trava é a assinatura: a Microsoft só aceita uma organização, com certificado EV pago todo ano, e indica o caminho simples de assinatura apenas para testes. Enquanto isso, o VB-Cable faz o mesmo trabalho, já assinado.
@@ -12,7 +14,7 @@ Discord, jogos e reuniões só enxergam microfones que o Windows lista, e quem c
 
 ## Opções
 
-| | 1. VB-Cable separado (hoje) | 2. VB-Cable junto do instalador | 3. Microfone "Vozen" próprio | 4. Efeito dentro do microfone (APO) |
+| | 1. VB-Cable separado (até 24/12) | 2. VB-Cable junto do instalador (atual) | 3. Microfone "Vozen" próprio | 4. Efeito dentro do microfone (APO) |
 |---|---|---|---|---|
 | No Discord, a pessoa escolhe | `CABLE Output` | `CABLE Output` | `Microfone Vozen` | o microfone dela |
 | Custo | grátis | grátis, com o crédito exigido | certificado EV todo ano, mais o trabalho | o mesmo do 3 |

@@ -2,6 +2,7 @@
 //! Window for the engine. Every command here runs outside the audio threads.
 mod janela;
 mod pads;
+mod vbcable;
 
 use serde::{Deserialize, Serialize};
 use std::sync::{
@@ -447,6 +448,9 @@ fn main() {
             levels,
             sound_settings,
             enable_cable,
+            vbcable::cable_bundled,
+            vbcable::install_cable,
+            vbcable::cable_site,
             janela::window_prefs,
             janela::janela_acao,
             janela::janela_encaixe

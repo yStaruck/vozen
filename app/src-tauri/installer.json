@@ -5,7 +5,7 @@
     "publisher": "yStaruck",
     "copyright": "© 2026 yStaruck",
     "shortDescription": "Estúdio de voz para o microfone",
-    "resources": { "TERCEIROS.txt": "TERCEIROS.txt", "EULA.txt": "EULA.txt" },
+    "resources": { "TERCEIROS.txt": "TERCEIROS.txt", "EULA.txt": "EULA.txt", "vb-cable/": "vb-cable/" },
     "licenseFile": "EULA.txt",
     "windows": {
       "allowDowngrades": false,

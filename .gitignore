@@ -34,3 +34,4 @@ desktop.ini
 /app/src-tauri/gen/
 /app/src-tauri/TERCEIROS.txt
 !crates/engine/tests/sons/*
+/app/src-tauri/vb-cable/
