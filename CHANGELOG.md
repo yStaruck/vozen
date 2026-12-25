@@ -4,6 +4,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 ## [Não lançado]
 
+## [0.2.1-beta.1] - 2026-12-25
+
+### Corrigido
+- **CABLE Output** não aparece mais na lista de microfones: ele devolve o que o Vozen envia e, como microfone, só dá silêncio.
+- O microfone padrão do Windows já vem escolhido na primeira vez.
+- Escolher o fone já liga **Ouvir minha voz**, e a escolha fica guardada. Em caixa de som, continua desligado até você pedir, para não apitar.
+
+### Adicionado
+- Embaixo de **Seu fone**, o app diz se a sua voz está saindo ali e, se não estiver, por quê.
+- Aviso **Microfone sem som** quando nada chega do microfone por 4 segundos.
+
 ## [0.2.0-beta.1] - 2026-12-25
 
 ### Adicionado

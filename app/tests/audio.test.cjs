@@ -169,3 +169,69 @@ test("o fone começa na saída padrão do Windows, nunca no cabo", async () => {
   const chosen = await studio({ phones: "" }, ["Mic"], outputs, { default_output: 1 });
   assert.notEqual(chosen.get("phones").value, "1", "quem escolheu Nenhum fica sem fone");
 });
+
+const CABLE = ["CABLE Input", "Fones de ouvido (USB MIC)", "Alto-falantes"];
+const MICS = ["CABLE Output (VB-Audio Virtual Cable)", "Microfone (USB MIC)"];
+
+test("a ponta do cabo não aparece como microfone, e o do Windows já vem escolhido", async () => {
+  const saved = { input: MICS[0], output: CABLE[0] };
+  const { get, starts } = await studio(saved, MICS, CABLE, { default_input: MICS[1] });
+  assert.ok(get("input").options.every((o) => !o.textContent.startsWith("CABLE")));
+  assert.equal(get("input").value, "1");
+  await get("power").click();
+  assert.deepEqual({ ...starts.at(-1).input }, { index: 1, name: MICS[1] });
+});
+
+test("escolher o fone já liga a própria voz nele, e isso fica guardado", async () => {
+  const saved = { input: MICS[1], output: CABLE[0], phones: "" };
+  const { get, starts } = await studio(saved, MICS, CABLE);
+  assert.equal(get("monitor").checked, false);
+  get("phones").value = "1";
+  get("phones").change();
+  await flush();
+  assert.equal(get("monitor").checked, true);
+  assert.equal(starts.at(-1).monitor.index, 1);
+  assert.match(get("phones-hint").textContent, /está saindo aqui/);
+  assert.equal((await studio(saved, MICS, CABLE)).get("monitor").checked, true);
+});
+
+test("caixa de som não liga a própria voz sozinha, para não apitar", async () => {
+  const saved = { input: MICS[1], output: CABLE[0], phones: "" };
+  const { get } = await studio(saved, MICS, CABLE);
+  get("phones").value = "2";
+  get("phones").change();
+  await flush();
+  assert.equal(get("monitor").checked, false);
+  assert.equal(get("hear").hidden, false);
+  get("hear").click();
+  assert.equal(get("monitor").checked, true);
+  assert.equal((await studio(saved, MICS, CABLE)).get("monitor").checked, false);
+});
+
+test("microfone em silêncio total vira aviso", async () => {
+  const { get, tick, levels, clock } = await studio({ input: MICS[1], output: CABLE[0] }, MICS, CABLE);
+  levels.input = -180;
+  clock.now = 3000;
+  await tick();
+  assert.equal(get("state").textContent, "Ligado");
+  clock.now = 5000;
+  await tick();
+  assert.equal(get("state").textContent, "Microfone sem som");
+  levels.input = -60;
+  await tick();
+  assert.equal(get("state").textContent, "Ligado");
+});
+
+test("se ouvir no fone não é alerta; na caixa de som é", async () => {
+  const saved = { input: MICS[1], output: CABLE[0], phones: CABLE[1], hear: true };
+  const { get, tick } = await studio(saved, MICS, CABLE);
+  await tick();
+  assert.equal(get("detail").textContent, "Você está se ouvindo no fone");
+  get("phones").value = "2";
+  get("phones").change();
+  await flush();
+  get("hear").click();
+  await flush();
+  await tick();
+  assert.match(get("detail").textContent, /apito/);
+});

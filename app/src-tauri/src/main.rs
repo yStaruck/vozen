@@ -42,6 +42,8 @@ struct Devices {
     cable_off: bool,
     /// The cable installer makes itself the default output: the PC goes silent.
     cable_is_default: bool,
+    /// The microphone Windows uses, by name.
+    default_input: Option<String>,
     /// Where the user hears the PC: the first guess for the phones.
     default_output: Option<usize>,
 }
@@ -107,6 +109,7 @@ fn list_devices() -> Result<Devices, String> {
             .as_ref()
             .and_then(|name| list.outputs.iter().position(|o| o == name)),
         cable,
+        default_input: list.default_input,
         inputs: list.inputs,
         outputs: list.outputs,
     })

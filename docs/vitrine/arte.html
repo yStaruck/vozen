@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8">
+<style>
+@font-face{font-family:Barlow;src:url(../arte/fontes/barlow-condensed-latin-600-normal.woff2)}
+@font-face{font-family:Inter;src:url(../arte/fontes/inter-latin-500-normal.woff2)}
+*{box-sizing:border-box;margin:0}
+body{background:transparent;width:1200px;font-family:Inter;color:oklch(.94 .006 265)}
+section{--c:.785 .133 182;position:relative;width:1200px;overflow:hidden;border-radius:28px;background:
+ radial-gradient(900px 520px at 78% 0%,oklch(var(--c)/.34),transparent 70%),
+ radial-gradient(700px 500px at 0% 100%,oklch(var(--c)/.14),transparent 70%),oklch(.16 .012 265)}
+section::after{content:"";position:absolute;inset:0;border-radius:28px;border:1px solid oklch(.92 .01 262/.14);pointer-events:none}
+#sons{--c:.8 .14 72}#efeitos{--c:.72 .17 305}#caminho{--c:.785 .133 182}
+h1,h2{font-family:Barlow;font-weight:600;letter-spacing:-.01em;line-height:.92;text-wrap:balance}
+h1{font-size:132px}h2{font-size:96px}
+p{font-size:29px;line-height:1.35;color:oklch(.8 .012 262);margin-top:22px;max-width:26em}
+.marca{display:flex;align-items:center;gap:16px;font-size:32px;margin-bottom:44px}.marca img{width:46px;mix-blend-mode:screen}
+.tela{display:block;border-radius:14px;box-shadow:0 0 0 1px oklch(.92 .01 262/.16),0 40px 90px oklch(.05 .01 265/.7)}
+.texto{position:relative;padding:64px 64px 0}
+#topo{height:1212px}#topo .tela{width:1072px;margin:56px 64px 0}
+#sons,#efeitos{height:940px}#sons .tela,#efeitos .tela{width:1072px;margin:48px 64px 0}
+#onda{position:absolute;right:64px;top:70px;display:flex;gap:7px;align-items:center;height:330px}
+#onda i{width:7px;border-radius:4px;background:oklch(var(--c)/.9)}
+#caminho{height:430px;padding:64px}
+.linha{display:grid;grid-template-columns:1fr 60px 1fr 60px 1fr;align-items:center;margin-top:44px}
+.no{height:170px;border-radius:20px;border:1px solid oklch(.92 .01 262/.18);background:oklch(.22 .012 262/.85);padding:28px;display:flex;flex-direction:column;justify-content:center}
+.no b{font:600 46px/1 Barlow}.no span{font-size:22px;color:oklch(.78 .012 262);margin-top:12px}
+.no.eu{background:oklch(var(--c)/.16);border-color:oklch(var(--c)/.7)}
+.seta{height:3px;background:oklch(var(--c));margin:0 10px;position:relative}
+.seta::after{content:"";position:absolute;right:0;top:-6px;width:12px;height:12px;border:solid oklch(var(--c));border-width:3px 3px 0 0;transform:rotate(45deg)}
+</style>
+<section id="topo"><div id="onda"></div><div class="texto"><div class="marca"><img src="../../assets/brand/mark.svg">Vozen</div>
+<h1>Sua voz limpa.<br>Seus sons na hora.</h1></div><img class="tela" src="telas/voz.png"></section>
+<section id="sons"><div class="texto"><h2>Um atalho, e todo mundo ouve</h2></div><img class="tela" src="telas/sons.png"></section>
+<section id="efeitos"><div class="texto"><h2>Fale como outra pessoa</h2></div><img class="tela" src="telas/efeitos.png"></section>
+<section id="caminho"><h2>Como sua voz chega lá</h2><div class="linha">
+<div class="no"><b>Seu microfone</b><span>a voz como ela é</span></div><div class="seta"></div>
+<div class="no eu"><b>Vozen</b><span>limpa e mistura os sons</span></div><div class="seta"></div>
+<div class="no"><b>Discord, jogo</b><span>pelo CABLE Output</span></div></div></section>
+<script>const o=document.getElementById("onda");for(let i=0;i<15;i++){const h=24+300*Math.abs(Math.sin(i*.62+.4)*Math.sin(i*.2+.6))**1.1;const e=document.createElement("i");e.style.height=h+"px";e.style.opacity=.12+.88*i/15;o.append(e)}</script>
