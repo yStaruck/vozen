@@ -58,6 +58,7 @@ struct Choice {
 #[derive(Deserialize)]
 struct Settings {
     gain: f32,
+    auto_level: bool,
     noise: f32,
     gate: Option<f32>,
     bypass: bool,
@@ -118,6 +119,7 @@ fn list_devices() -> Result<Devices, String> {
 #[tauri::command]
 fn apply(app: State<App>, settings: Settings) {
     app.params.set_gain_db(settings.gain);
+    app.params.set_auto_level(settings.auto_level);
     app.params.set_noise(settings.noise);
     app.params.set_gate_db(settings.gate);
     app.params.set_bypass(settings.bypass);

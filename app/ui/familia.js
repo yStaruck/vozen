@@ -22,6 +22,15 @@ window.familia = (() => {
   /** Tamanho da interface e janela na frente. Devolve a versão do app. */
   const aplicarJanela = () => invoke?.("window_prefs", { zoom: Number(prefs.zoom) || 1, onTop: Boolean(prefs.naFrente) });
 
+  /** Nome grande no palco e a cor do ambiente: mudam juntos com a predefinição. */
+  function palco(nome, nota, cor) {
+    const [titulo, texto] = [document.getElementById("palco-nome"), document.getElementById("palco-nota")];
+    if (titulo && titulo.textContent !== nome) titulo.textContent = nome;
+    if (texto && texto.textContent !== nota) texto.textContent = nota;
+    if (cor) document.documentElement.style.setProperty("--tom", cor);
+    else document.documentElement.style.removeProperty("--tom");
+  }
+
   const criar = (tag, props = {}, ...filhos) => {
     const no = Object.assign(document.createElement(tag), props);
     no.append(...filhos);
@@ -267,5 +276,5 @@ window.familia = (() => {
 
   if (topo) barra();
   abertura();
-  return { iniciar, moldura, prefs: () => prefs };
+  return { iniciar, moldura, palco, prefs: () => prefs };
 })();

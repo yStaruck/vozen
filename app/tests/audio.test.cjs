@@ -16,7 +16,7 @@ async function studio(saved = {}, inputs = ["Mic"], outputs = ["Cabo", "Fone"], 
     addEventListener(key, fn) { this[key] = fn; },
     replaceChildren(...options) { this.options = options; },
     get selectedOptions() { return this.options.filter((o) => o.value === this.value); },
-    getContext: () => ({ setTransform: noop, clearRect: noop, fillRect: noop }),
+    getContext: () => ({ setTransform: noop, clearRect: noop, fillRect: noop, beginPath: noop, roundRect: noop, fill: noop }),
   });
   const get = (id) => elements[id] ??= element();
   const levels = { alive: true, input: -30, output: -30, gaps: 0 };

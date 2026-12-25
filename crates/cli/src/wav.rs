@@ -88,7 +88,10 @@ fn process<R: Read, W: Write + Seek>(
 
 fn render(args: Vec<String>) -> Result<()> {
     let [input, output, flags @ ..] = args.as_slice() else {
-        return Err("Uso: vozen render in.wav out.wav [--gain 6] [--noise 80] [--gate -50]".into());
+        return Err(
+            "Uso: vozen render in.wav out.wav [--gain 6] [--auto on] [--noise 80] [--gate -50]"
+                .into(),
+        );
     };
     let mut sound = crate::run::Sound::default();
     for pair in flags.chunks(2) {

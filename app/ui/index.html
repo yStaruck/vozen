@@ -71,6 +71,13 @@
       </nav>
 
       <main class="stage-col in-voice">
+        <div class="palco-topo">
+          <div class="palco-nome"><strong id="palco-nome">Sua voz</strong><span id="palco-nota"></span></div>
+          <div class="now">
+            <span class="chip" id="voice-chip">Sem voz</span>
+            <span class="chip" id="focus-chip" hidden></span>
+          </div>
+        </div>
         <div class="scope">
           <canvas id="scope" role="img" aria-label="Volume dos últimos segundos: o que entra e o que sai"></canvas>
           <ul class="legend" aria-hidden="true">
@@ -81,10 +88,6 @@
         <div class="meters">
           <div class="meter"><span>Entrada</span><i><b id="in-bar"></b></i><output id="in-db">–</output></div>
           <div class="meter"><span>Saída</span><i><b id="out-bar"></b></i><output id="out-db">–</output></div>
-        </div>
-        <div class="now">
-          <span class="chip" id="voice-chip">Sem voz</span>
-          <span class="chip" id="focus-chip" hidden></span>
         </div>
         <div class="intensity field" id="intensity-box" hidden>
           <div class="row"><label for="intensity" id="intensity-label">Intensidade</label><output id="intensity-out"></output></div>
@@ -138,7 +141,7 @@
             <label for="phones">Seu fone</label>
             <select id="phones"></select>
             <p id="phones-hint" class="hint"></p>
-            <div class="actions"><button id="hear" class="btn" type="button" hidden>Ouvir minha voz aqui</button></div>
+            <div class="actions" id="hear-row"><button id="hear" class="btn" type="button" hidden>Ouvir minha voz aqui</button></div>
           </div>
         </section>
 
@@ -172,6 +175,11 @@
             <div class="row"><label for="gain">Volume</label><output id="gain-out"></output></div>
             <input id="gain" type="range" min="-20" max="40" step="1" />
           </div>
+          <label class="switch">
+            <input id="autoLevel" type="checkbox" role="switch" />
+            <span class="track"></span>
+            <span>Volume automático<small>Sua voz chega sempre na mesma altura</small></span>
+          </label>
           <div class="field">
             <div class="row"><label for="gate">Silenciar abaixo de</label><output id="gate-out"></output></div>
             <input id="gate" type="range" min="-81" max="-20" step="1" />

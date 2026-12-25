@@ -17,7 +17,8 @@ const sliders = {
   deess: { start: 0, show: orOff },
   intensity: { start: 50, show: percent },
 };
-const switches = ["focusOn", "lowCut"];
+const switches = ["focusOn", "autoLevel", "lowCut"];
+const onByDefault = ["autoLevel"];
 
 // What a preset sets. Devices, volume and the gate are never touched.
 const clean = { noise: 80, lowCut: false, bass: 0, presence: 0, air: 0, comp: 0, deess: 0, effect: "nenhum" };
@@ -39,6 +40,10 @@ const presets = {
     ["sussurro", "whisper", "Sussurro", "Só o sopro", fun("sussurro")],
   ],
 };
+// Each preset lights the stage with its own color.
+const hues = { natural: 182, reuniao: 225, jogo: 25, podcast: 72, grave: 268, agudo: 350, robo: 205, radio: 52, caverna: 300, monstro: 142, sussurro: 245 };
+const tint = (id) => (id in hues ? `oklch(0.8 0.13 ${hues[id]})` : "");
+const byId = Object.fromEntries(Object.values(presets).flat().map((p) => [p[0], p]));
 const effectNames = { grave: "Voz grave", agudo: "Voz aguda", robo: "Robô", radio: "Rádio", caverna: "Caverna", monstro: "Monstro", sussurro: "Sussurro" };
 
 let saved = {};
@@ -79,6 +84,7 @@ function settings() {
   const gate = value("gate");
   return {
     gain: value("gain"),
+    auto_level: $("autoLevel").checked,
     noise: value("noise") / 100,
     gate: gate < -80 ? null : gate,
     bypass: before,
@@ -112,6 +118,8 @@ function paintState() {
   for (const card of document.querySelectorAll(".preset")) {
     card.setAttribute("aria-pressed", card.dataset.id === saved.preset);
   }
+  const picked = byId[saved.preset];
+  window.familia?.palco?.(before ? "Sem tratamento" : (picked?.[2] ?? "Sua voz"), before ? "Como o microfone ouve" : (picked?.[3] ?? "Escolha um jeito de falar"), before ? "" : tint(saved.preset));
   $("before").setAttribute("aria-pressed", before);
   $("after").setAttribute("aria-pressed", !before);
   $("forget").hidden = saved.voiceRef == null;
@@ -151,6 +159,7 @@ function buildPresets() {
       card.type = "button";
       card.className = "preset";
       card.dataset.id = id;
+      card.style.setProperty("--cor", tint(id));
       card.innerHTML = `<svg aria-hidden="true"><use href="#i-${icon}"/></svg><span>${name}</span><small>${note}</small>`;
       card.addEventListener("click", () => pickPreset(preset));
       $(group).append(card);
@@ -308,16 +317,21 @@ function draw() {
   const color = (name) => style.getPropertyValue(name);
   g.fillStyle = color("--line");
   g.fillRect(12, h / 2, w - 24, 1);
-  const step = 5;
+  const step = 7;
+  const bar = (x, wide, tall) => {
+    g.beginPath();
+    g.roundRect(x, h / 2 - tall, wide, tall * 2 + 1, wide / 2);
+    g.fill();
+  };
   const count = Math.floor((w - 24) / step);
   // Curved, so the difference between soft and loud is easy to see.
   const size = (db) => Math.min(1, Math.max(0, (db + 60) / 57)) ** 1.8 * (h / 2 - 10);
   history.slice(-count).forEach(([input, output], i, shown) => {
     const x = w - 12 - (shown.length - i) * step;
     g.fillStyle = color("--groove");
-    g.fillRect(x, h / 2 - size(input), 4, size(input) * 2 + 1);
-    g.fillStyle = color(before ? "--soft" : "--accent");
-    g.fillRect(x + 1, h / 2 - size(output), 2, size(output) * 2 + 1);
+    bar(x, 5, size(input));
+    g.fillStyle = color(before ? "--soft" : "--tom");
+    bar(x + 1, 3, size(output));
   });
 }
 
@@ -524,10 +538,10 @@ for (const id of Object.keys(sliders)) {
   });
 }
 for (const id of switches) {
-  $(id).checked = saved[id] ?? false;
+  $(id).checked = saved[id] ?? onByDefault.includes(id);
   $(id).addEventListener("change", () => {
     save(id, $(id).checked);
-    save("preset", null);
+    if (id !== "autoLevel") save("preset", null);
     paintState();
     apply();
   });
