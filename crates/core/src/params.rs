@@ -65,6 +65,7 @@ pub struct EngineParams {
     calibration_left: AtomicU32,
     calibration_ok: AtomicBool,
     focus_db: AtomicF32,
+    auto_level: AtomicBool,
     low_cut: AtomicBool,
     tone: [AtomicF32; 3],
     deess: AtomicF32,
@@ -90,6 +91,7 @@ impl Default for EngineParams {
             calibration_left: AtomicU32::new(0),
             calibration_ok: AtomicBool::new(false),
             focus_db: AtomicF32::default(),
+            auto_level: AtomicBool::new(false),
             low_cut: AtomicBool::new(false),
             tone: Default::default(),
             deess: AtomicF32::default(),
@@ -200,6 +202,14 @@ impl EngineParams {
 
     pub(crate) fn publish_focus_db(&self, db: f32) {
         self.focus_db.store(db);
+    }
+
+    pub fn auto_level(&self) -> bool {
+        self.auto_level.load(Ordering::Relaxed)
+    }
+
+    pub fn set_auto_level(&self, on: bool) {
+        self.auto_level.store(on, Ordering::Relaxed);
     }
 
     pub fn low_cut(&self) -> bool {

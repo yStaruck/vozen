@@ -8,6 +8,7 @@ use crate::{
     framer::{Framer, FRAME},
     gate::Gate,
     hush::Hush,
+    leveler::Leveler,
     params::EngineParams,
     studio::Studio,
 };
@@ -24,6 +25,7 @@ pub struct Pipeline {
     voice: f32,
     studio: Studio,
     effects: Effects,
+    leveler: Leveler,
     chain: VoiceChain,
 }
 
@@ -38,6 +40,7 @@ impl Pipeline {
             voice: 0.0,
             studio: Studio::default(),
             effects: Effects::default(),
+            leveler: Leveler::new(sample_rate),
             chain: VoiceChain::new(sample_rate, params),
         }
     }
@@ -87,6 +90,10 @@ impl Pipeline {
         };
         self.effects.process(block, effect, params.intensity());
         params.publish_effect_delay(self.effects.delay());
+        // Someone far away, already turned down by the focus, must not be brought back up.
+        let mine = self.voice > 0.6 && params.focus_db() > -3.0;
+        self.leveler
+            .process(block, mine, params.auto_level() && !params.bypass());
         self.chain.process_with(block, params, mix);
     }
 

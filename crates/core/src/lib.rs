@@ -13,6 +13,7 @@ pub mod framer;
 pub mod gate;
 pub mod hush;
 pub mod jingles;
+pub mod leveler;
 pub mod limiter;
 pub mod loudness;
 pub mod meter;

@@ -216,6 +216,8 @@ input {
 }
 
 .side {
+  /* o que é só para leitor de tela rola junto, em vez de esticar a janela */
+  position: relative;
   min-height: 0;
   overflow-y: auto;
   padding: var(--s4);
@@ -356,7 +358,7 @@ output {
 
 select {
   width: 100%;
-  height: 38px;
+  height: 36px;
   padding: 0 var(--s3);
   border: 1px solid var(--line);
   border-radius: var(--r-control);
@@ -755,6 +757,178 @@ input[type="range"]:disabled {
     scroll-behavior: auto !important;
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* ---------- palco vivo: a identidade dos dois apps ----------
+ * A cor do ambiente (--tom) é a da predefinição e só acende com o app ligado (body.on).
+ *   <div class="palco-nome"><strong id="palco-nome"></strong><span id="palco-nota"></span></div>
+ */
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url(barlow-condensed-600.woff2) format("woff2");
+  font-weight: 600;
+}
+
+@property --tom {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: oklch(0.785 0.133 182);
+}
+
+@property --luz {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+:root {
+  --titular: "Barlow Condensed", "Arial Narrow", var(--font);
+  --tom: var(--accent);
+  --luz: 0.35;
+  transition:
+    --tom 700ms var(--ease),
+    --luz 900ms var(--ease);
+}
+
+:root:has(body.on) {
+  --luz: 1;
+}
+
+/* os controles seguem a cor do palco */
+.app {
+  --accent: var(--tom);
+  --accent-wash: oklch(from var(--tom) l c h / 0.13);
+  --on-accent: oklch(0.2 0.03 262);
+}
+
+.stage-col {
+  border-color: color-mix(in oklch, var(--tom) calc(var(--luz) * 26%), var(--line));
+  background:
+    radial-gradient(120% 70% at 50% 112% in oklab, oklch(from var(--tom) 0.5 c h / calc(var(--luz) * 0.42)), transparent 72%),
+    radial-gradient(70% 50% at 8% -12% in oklab, oklch(from var(--tom) 0.55 c h / calc(var(--luz) * 0.16)), transparent 70%),
+    var(--ground);
+}
+
+.brand-mark {
+  width: 22px;
+  height: 22px;
+  color: var(--tom);
+}
+
+.brand-name {
+  font: 600 21px / 1 var(--titular);
+  letter-spacing: 0.01em;
+}
+
+.side-title,
+.panel > h2,
+.panel > summary {
+  color: var(--text);
+  font: 600 19px / 1.2 var(--titular);
+  letter-spacing: 0.01em;
+}
+
+.palco-nome {
+  min-width: 0;
+}
+
+.palco-nome strong {
+  display: block;
+  overflow: hidden;
+  font: 600 clamp(38px, 6.4dvh, 64px) / 0.98 var(--titular);
+  letter-spacing: -0.005em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palco-nome span {
+  display: block;
+  margin-top: var(--s1);
+  color: var(--soft);
+}
+
+.dock-state strong {
+  font: 600 24px / 1.1 var(--titular);
+}
+
+/* predefinição: o ícone ganha a cor dela, e a escolhida acende inteira */
+.preset {
+  border-color: transparent;
+  background: transparent;
+}
+
+.preset svg {
+  box-sizing: content-box;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 7px;
+  border-radius: 9px;
+  background: var(--field);
+  color: oklch(from var(--cor, var(--tom)) 0.82 c h);
+  transition: background-color var(--move);
+}
+
+.presets {
+  gap: var(--s1);
+}
+
+.preset {
+  grid-template-columns: 34px 1fr;
+  column-gap: 10px;
+  min-height: 52px;
+  padding: 7px;
+}
+
+.preset small {
+  font-size: 11.5px;
+  line-height: 15px;
+}
+
+.preset:hover {
+  border-color: transparent;
+  background: var(--card);
+}
+
+.preset[aria-pressed="true"] {
+  border-color: oklch(from var(--cor, var(--tom)) l c h / 0.5);
+  background: linear-gradient(100deg in oklab, oklch(from var(--cor, var(--tom)) 0.42 calc(c * 0.62) h / 0.75), oklch(from var(--cor, var(--tom)) 0.34 calc(c * 0.4) h / 0.35));
+}
+
+.preset[aria-pressed="true"] small {
+  color: oklch(0.86 0.012 262);
+}
+
+.preset[aria-pressed="true"] svg {
+  background: var(--cor, var(--tom));
+  color: oklch(0.2 0.03 262);
+}
+
+.power {
+  background: var(--tom);
+  color: oklch(0.2 0.03 262);
+  font: 600 22px / 1 var(--titular);
+  letter-spacing: 0.01em;
+}
+
+.power[aria-pressed="true"] {
+  border-color: oklch(from var(--tom) l c h / 0.6);
+}
+
+.power[aria-pressed="true"] svg {
+  color: var(--tom);
+}
+
+@media (max-width: 1019px) {
+  .palco-nome strong {
+    font-size: 36px;
+  }
+}
+
+@media (max-width: 639px) {
+  .preset {
+    grid-template-columns: 34px 1fr;
   }
 }
 

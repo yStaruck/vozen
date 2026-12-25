@@ -17,7 +17,8 @@ const sliders = {
   deess: { start: 0, show: orOff },
   intensity: { start: 50, show: percent },
 };
-const switches = ["focusOn", "lowCut"];
+const switches = ["focusOn", "autoLevel", "lowCut"];
+const onByDefault = ["autoLevel"];
 
 // What a preset sets. Devices, volume and the gate are never touched.
 const clean = { noise: 80, lowCut: false, bass: 0, presence: 0, air: 0, comp: 0, deess: 0, effect: "nenhum" };
@@ -39,6 +40,10 @@ const presets = {
     ["sussurro", "whisper", "Sussurro", "Só o sopro", fun("sussurro")],
   ],
 };
+// Each preset lights the stage with its own color.
+const hues = { natural: 182, reuniao: 225, jogo: 25, podcast: 72, grave: 268, agudo: 350, robo: 205, radio: 52, caverna: 300, monstro: 142, sussurro: 245 };
+const tint = (id) => (id in hues ? `oklch(0.8 0.13 ${hues[id]})` : "");
+const byId = Object.fromEntries(Object.values(presets).flat().map((p) => [p[0], p]));
 const effectNames = { grave: "Voz grave", agudo: "Voz aguda", robo: "Robô", radio: "Rádio", caverna: "Caverna", monstro: "Monstro", sussurro: "Sussurro" };
 
 let saved = {};
@@ -79,6 +84,7 @@ function settings() {
   const gate = value("gate");
   return {
     gain: value("gain"),
+    auto_level: $("autoLevel").checked,
     noise: value("noise") / 100,
     gate: gate < -80 ? null : gate,
     bypass: before,
@@ -112,6 +118,8 @@ function paintState() {
   for (const card of document.querySelectorAll(".preset")) {
     card.setAttribute("aria-pressed", card.dataset.id === saved.preset);
   }
+  const picked = byId[saved.preset];
+  window.familia?.palco?.(before ? "Sem tratamento" : (picked?.[2] ?? "Sua voz"), before ? "Como o microfone ouve" : (picked?.[3] ?? "Escolha um jeito de falar"), before ? "" : tint(saved.preset));
   $("before").setAttribute("aria-pressed", before);
   $("after").setAttribute("aria-pressed", !before);
   $("forget").hidden = saved.voiceRef == null;
@@ -151,6 +159,7 @@ function buildPresets() {
       card.type = "button";
       card.className = "preset";
       card.dataset.id = id;
+      card.style.setProperty("--cor", tint(id));
       card.innerHTML = `<svg aria-hidden="true"><use href="#i-${icon}"/></svg><span>${name}</span><small>${note}</small>`;
       card.addEventListener("click", () => pickPreset(preset));
       $(group).append(card);
@@ -259,6 +268,9 @@ async function refresh() {
 function show(on) {
   running = on;
   document.body.classList.toggle("on", on);
+  $("take").disabled = !on;
+  tape(taking());
+  window.familia?.bandeja?.(`Vozen: ${on ? "ligado" : "desligado"}`);
   $("power").setAttribute("aria-pressed", on);
   $("power-label").textContent = on ? "Desligar" : "Ligar";
   for (const id of ["input", "output", "refresh"]) $(id).disabled = on;
@@ -308,16 +320,21 @@ function draw() {
   const color = (name) => style.getPropertyValue(name);
   g.fillStyle = color("--line");
   g.fillRect(12, h / 2, w - 24, 1);
-  const step = 5;
+  const step = 7;
+  const bar = (x, wide, tall) => {
+    g.beginPath();
+    g.roundRect(x, h / 2 - tall, wide, tall * 2 + 1, wide / 2);
+    g.fill();
+  };
   const count = Math.floor((w - 24) / step);
   // Curved, so the difference between soft and loud is easy to see.
   const size = (db) => Math.min(1, Math.max(0, (db + 60) / 57)) ** 1.8 * (h / 2 - 10);
   history.slice(-count).forEach(([input, output], i, shown) => {
     const x = w - 12 - (shown.length - i) * step;
     g.fillStyle = color("--groove");
-    g.fillRect(x, h / 2 - size(input), 4, size(input) * 2 + 1);
-    g.fillStyle = color(before ? "--soft" : "--accent");
-    g.fillRect(x + 1, h / 2 - size(output), 2, size(output) * 2 + 1);
+    bar(x, 5, size(input));
+    g.fillStyle = color(before ? "--soft" : "--tom");
+    bar(x + 1, 3, size(output));
   });
 }
 
@@ -393,6 +410,8 @@ async function watch(id) {
   else if (now - heardAt > 4000) tell("Microfone sem som", "Nada chega deste microfone. Confira se ele está mudo ou escolha outro.", true);
   else if (held.in > -3) tell(state, "Sua voz está estourando. Diminua o volume do microfone.", true);
   else if (l.monitor_failed) tell(state, "Retorno desligado. Confira o fone em Aparelhos.", true);
+  else if (now < takeNews[1] && takeNews[0]) tell(state, takeNews[0]);
+  else if (taking()) tell(state, "Gravando a sua voz e os sons, como os outros ouvem");
   else if ($("monitor").checked && phonesOpen !== null) {
     if (wears(chosen("phones")?.name)) tell(state, before ? "Você está se ouvindo sem tratamento" : "Você está se ouvindo no fone");
     else tell(state, "Você está se ouvindo. Sem fones pode dar apito.", true);
@@ -424,11 +443,71 @@ async function start() {
   watch(++session);
 }
 
+/* ---------- session recording: what the others hear, to a file ---------- */
+
+let takeTimer = 0;
+let takeName = "";
+let takeNews = ["", 0];
+const taking = () => takeTimer !== 0;
+
+function paintTake(text) {
+  $("take").setAttribute("aria-pressed", taking());
+  $("take-label").textContent = text;
+}
+
+/** The Recording tab lives in gravacoes.js and shows the same state. */
+const tape = (live, seconds) => typeof paintTape === "function" && paintTape(live, seconds);
+
+async function startTake() {
+  const d = new Date();
+  const two = (n) => String(n).padStart(2, "0");
+  const day = [d.getFullYear(), two(d.getMonth() + 1), two(d.getDate())].join("-");
+  const stamp = `${day} ${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}`;
+  await invoke("session_start", { stamp });
+  takeName = `Vozen ${stamp}`;
+  const show = () => {
+    const s = Math.floor((Date.now() - d) / 1000);
+    paintTake(`Parar ${Math.floor(s / 60)}:${two(s % 60)}`);
+    tape(true, s);
+  };
+  takeTimer = setInterval(show, 500);
+  show();
+}
+
+async function endTake() {
+  if (!taking()) return;
+  clearInterval(takeTimer);
+  takeTimer = 0;
+  takeName = "";
+  paintTake("Gravar");
+  tape(false);
+  try {
+    const file = await invoke("session_end");
+    takeNews = [file ? `Gravação salva em Músicas, pasta Vozen: ${file}` : "", performance.now() + 8000];
+  } catch (e) {
+    takeNews = [String(e), performance.now() + 8000];
+  }
+  if (typeof loadTakes === "function") await loadTakes();
+}
+
+$("take").addEventListener("click", async () => {
+  $("take").disabled = true;
+  try {
+    await (taking() ? endTake() : startTake());
+  } catch (e) {
+    takeNews = [String(e), performance.now() + 8000];
+  }
+  $("take").disabled = !running;
+});
+
 async function stop() {
   session++;
+  const recorded = taking();
+  await endTake();
   await invoke("stop");
   show(false);
   idle();
+  if (recorded) tell("Desligado", takeNews[0]);
   if (devicesPending) {
     devicesPending = false;
     await refresh();
@@ -524,10 +603,10 @@ for (const id of Object.keys(sliders)) {
   });
 }
 for (const id of switches) {
-  $(id).checked = saved[id] ?? false;
+  $(id).checked = saved[id] ?? onByDefault.includes(id);
   $(id).addEventListener("change", () => {
     save(id, $(id).checked);
-    save("preset", null);
+    if (id !== "autoLevel") save("preset", null);
     paintState();
     apply();
   });

@@ -4,25 +4,42 @@
   margin-top: var(--s5);
 }
 
-.scope {
+.palco-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s4);
   width: 100%;
-  max-width: 640px;
 }
 
+.stage-col.in-voice {
+  justify-content: space-between;
+  gap: var(--s4);
+}
+
+.scope {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  width: 100%;
+  min-height: 170px;
+}
+
+/* a onda é o palco: sem moldura, some nas pontas */
 .scope canvas {
   display: block;
+  flex: 1;
   width: 100%;
-  height: clamp(150px, 34dvh, 280px);
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  background: var(--raised);
+  height: 0;
+  min-height: 130px;
+  mask-image: linear-gradient(to right, transparent, #000 14%, #000 97%, transparent);
 }
 
 .legend {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s1) var(--s4);
-  margin: var(--s2) 0 var(--s4);
+  margin: var(--s2) 0 0;
   padding: 0;
   color: var(--soft);
   font-size: var(--t-xs);
@@ -40,15 +57,14 @@
 }
 
 .legend .l-out::before {
-  background: var(--accent);
+  background: var(--tom);
 }
 
 .now {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-end;
   gap: var(--s2);
-  margin-top: var(--s4);
 }
 
 .chip {
@@ -60,7 +76,7 @@
 }
 
 .chip.live {
-  border-color: var(--accent);
+  border-color: var(--tom);
   color: var(--text);
 }
 
@@ -222,7 +238,9 @@
 }
 
 body:not(.pads-view) .in-pads,
-.pads-view .in-voice {
+body:not(.takes-view) .in-takes,
+.pads-view .no-pads,
+:is(.pads-view, .takes-view) .in-voice {
   display: none;
 }
 
@@ -659,4 +677,198 @@ body:not(.pads-view, .sounding) .transport {
   .pair.three {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* os dois medidores lado a lado, na cor do palco */
+.in-voice .meters {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--s3) var(--s6);
+  max-width: none;
+}
+
+.in-voice .meter b:not(.hot) {
+  background: var(--tom);
+}
+
+/* azulejos de brincar: o ícone em cima, sem coluna fixa */
+#play .preset {
+  background: var(--card);
+}
+
+#play .preset[aria-pressed="true"] {
+  background: linear-gradient(160deg in oklab, oklch(from var(--cor) 0.44 calc(c * 0.62) h / 0.8), oklch(from var(--cor) 0.34 calc(c * 0.4) h / 0.4));
+}
+
+#hear-row {
+  margin-top: var(--s2);
+}
+
+/* gravação da sessão */
+.take {
+  display: flex;
+  gap: var(--s1);
+}
+
+#take {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-variant-numeric: tabular-nums;
+}
+
+#take i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--danger, oklch(0.7 0.18 25));
+}
+
+#take[aria-pressed="true"] {
+  border-color: oklch(0.7 0.18 25 / 0.7);
+  background: oklch(0.7 0.18 25 / 0.16);
+}
+
+#take[aria-pressed="true"] i {
+  border-radius: 2px;
+}
+
+.icone-btn {
+  display: grid;
+  width: 36px;
+  padding: 0;
+  place-items: center;
+}
+
+.icone-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+/* ---------- aba Gravação ---------- */
+
+.tapes {
+  grid-column: 1 / 3;
+  gap: var(--s4);
+  justify-content: flex-start;
+  align-items: stretch;
+}
+
+.tape-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+}
+
+#tape-time {
+  display: block;
+  font: 600 clamp(48px, 7vw, 88px) / 1 var(--titular);
+  font-variant-numeric: tabular-nums;
+}
+
+#tape-state {
+  color: var(--soft);
+}
+
+#tape {
+  min-width: 176px;
+  min-height: 48px;
+}
+
+#tape i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--red);
+}
+
+.taping #tape i {
+  border-radius: 2px;
+}
+
+.taping #tape {
+  border-color: var(--red);
+}
+
+.tape-list {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tape-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto repeat(3, auto);
+  align-items: center;
+  gap: var(--s2);
+  min-height: 52px;
+  padding: 7px var(--s2) 7px var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+
+.tape-name :is(strong, small) {
+  display: block;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tape-name small,
+.tape-length,
+.tape-empty {
+  color: var(--soft);
+  font-size: var(--t-s);
+}
+
+.tape-length {
+  margin-right: var(--s2);
+  font-variant-numeric: tabular-nums;
+}
+
+.tape-empty {
+  margin: 0;
+}
+
+@media (max-width: 1019px) {
+  .tapes {
+    grid-column: 1 / -1;
+  }
+
+  .takes-view .settings-col {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 639px) {
+  .tape-list li {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+
+  .tape-length {
+    grid-column: 2 / -1;
+    justify-self: end;
+  }
+
+  .tape-list .btn:nth-of-type(1) {
+    grid-column: 2;
+  }
+}
+
+#tape-folder {
+  margin-top: var(--s3);
+}
+
+/* o botão grande já está na tela */
+.takes-view .take {
+  display: none;
 }

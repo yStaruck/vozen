@@ -5,6 +5,7 @@ use vozen_core::params::EngineParams;
 #[derive(Debug, Default, PartialEq)]
 pub struct Sound {
     gain: Option<f32>,
+    auto: Option<bool>,
     noise: Option<f32>,
     gate: Option<Option<f32>>,
 }
@@ -13,6 +14,13 @@ impl Sound {
     /// Read one flag. `false` means it is not a voice setting or came twice.
     pub fn read(&mut self, flag: &str, value: &str) -> Result<bool, &'static str> {
         match flag {
+            "--auto" if self.auto.is_none() => {
+                self.auto = Some(match value {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err("Use --auto on ou off"),
+                })
+            }
             "--gain" if self.gain.is_none() => self.gain = Some(gain(value)?),
             "--noise" if self.noise.is_none() => self.noise = Some(noise(value)?),
             "--gate" if self.gate.is_none() => self.gate = Some(gate(value)?),
@@ -24,6 +32,7 @@ impl Sound {
     pub fn params(&self) -> EngineParams {
         let params = EngineParams::new();
         params.set_gain_db(self.gain.unwrap_or_default());
+        params.set_auto_level(self.auto.unwrap_or_default());
         params.set_noise(self.noise.unwrap_or_default());
         params.set_gate_db(self.gate.flatten());
         params

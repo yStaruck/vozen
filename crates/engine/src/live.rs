@@ -180,6 +180,9 @@ impl Input {
                 }
             });
             self.meters.output.publish(block);
+            if let Some(pad) = &mut self.pad {
+                pad.record_mix(block);
+            }
             let voice = self.voice.voice().max(0.0).to_bits();
             self.meters.voice.fetch_max(voice, Order::Relaxed);
             if let Some(m) = monitor {

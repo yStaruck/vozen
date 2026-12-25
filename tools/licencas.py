@@ -24,6 +24,7 @@ for p in meta["packages"]:
     if p["source"] and p["id"] in usados:
         pacotes.append((p["name"], p["version"], p["license"] or "ver texto", textos(pathlib.Path(p["manifest_path"]).parent)))
 pacotes.append(("Inter", "fonte", "OFL-1.1", [(RAIZ / "app/ui/OFL-Inter.txt").read_text("utf-8")]))
+pacotes.append(("Barlow Condensed", "fonte", "OFL-1.1", [(RAIZ / "app/ui/OFL-BarlowCondensed.txt").read_text("utf-8")]))
 
 # Muitas bibliotecas repetem o mesmo texto: ele aparece uma vez, com a lista de quem usa.
 grupos, sem = {}, []

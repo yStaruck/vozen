@@ -22,6 +22,18 @@ window.familia = (() => {
   /** Tamanho da interface e janela na frente. Devolve a versão do app. */
   const aplicarJanela = () => invoke?.("window_prefs", { zoom: Number(prefs.zoom) || 1, onTop: Boolean(prefs.naFrente) });
 
+  /** Nome grande no palco e a cor do ambiente: mudam juntos com a predefinição. */
+  function palco(nome, nota, cor) {
+    const [titulo, texto] = [document.getElementById("palco-nome"), document.getElementById("palco-nota")];
+    if (titulo && titulo.textContent !== nome) titulo.textContent = nome;
+    if (texto && texto.textContent !== nota) texto.textContent = nota;
+    if (cor) document.documentElement.style.setProperty("--tom", cor);
+    else document.documentElement.style.removeProperty("--tom");
+  }
+
+  /** Texto do ícone da bandeja: com a janela fechada, é ele que diz se o app está ligado. */
+  const bandeja = (texto) => invoke?.("bandeja_estado", { texto })?.catch?.(() => {});
+
   const criar = (tag, props = {}, ...filhos) => {
     const no = Object.assign(document.createElement(tag), props);
     no.append(...filhos);
@@ -48,6 +60,7 @@ window.familia = (() => {
     svg.append(linha);
     botao.replaceChildren(svg);
     botao.setAttribute("aria-label", nome);
+    if (desenho === "fechar") botao.title = nome;
   }
 
   const agir = (acao) => invoke?.("janela_acao", { acao });
@@ -61,7 +74,7 @@ window.familia = (() => {
 
   function barra() {
     const grupo = criar("div", { className: "janela-botoes" });
-    for (const [acao, desenho, nome] of [["minimizar", "minimizar", "Minimizar"], ["alternar", "maximizar", "Maximizar"], ["fechar", "fechar", "Fechar"]]) {
+    for (const [acao, desenho, nome] of [["minimizar", "minimizar", "Minimizar"], ["alternar", "maximizar", "Maximizar"], ["fechar", "fechar", "Fechar a janela (continua na bandeja)"]]) {
       const botao = criar("button", { type: "button", className: `janela-${acao}` });
       desenhar(botao, desenho, nome);
       botao.addEventListener("click", () => agir(acao));
@@ -267,5 +280,5 @@ window.familia = (() => {
 
   if (topo) barra();
   abertura();
-  return { iniciar, moldura, prefs: () => prefs };
+  return { iniciar, moldura, palco, bandeja, prefs: () => prefs };
 })();
