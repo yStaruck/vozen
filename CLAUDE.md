@@ -22,4 +22,5 @@ soundpad com atalhos globais e modificador de voz. Saída para outros apps via V
   `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`.
 - Commits em inglês (Conventional Commits); corpo do PR em PT-BR.
 - Código de tempo real: sem alocação, sem lock, sem `unwrap()` no callback de áudio.
-- Não redistribuir o VB-Cable; não copiar código GPL.
+- VB-Cable: só o pacote oficial intacto, dentro do instalador, com o crédito e o aviso de donationware
+  que a VB-Audio pede (decisão do dono, 25/12/2026). Nunca no Git; nunca o A+B ou o C+D. Não copiar código GPL.

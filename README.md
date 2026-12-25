@@ -11,8 +11,6 @@
 
 Prévia gratuita · Windows 10 e 11 · sem conta e sem telemetria
 
-<sub>O instalador atual é o 0.1.0-beta.1. A tela Sons, o botão que ativa o cabo e a janela nova estão no código e chegam no próximo.</sub>
-
 <img src="docs/img/estudio.webp" alt="Tela Voz: predefinições à esquerda, o que o microfone ouve e o que os outros ouvem no centro, aparelhos e foco na voz à direita" width="100%">
 
 ## Voz
@@ -58,11 +56,14 @@ Com voz sintetizada e sala simulada, sem microfone físico. Recrie com `cargo ru
 
 1. Baixe o instalador em [Releases](https://github.com/yStaruck/vozen/releases/latest). Ele instala só para você, sem pedir administrador.
 2. Ele **ainda não tem assinatura digital**, então o Windows pode avisar. Confira o SHA-256 publicado com ele.
-3. Instale o [VB-Cable](https://vb-audio.com/Cable), que leva a voz aos outros programas. No Vozen, envie para **CABLE Input**; na chamada ou no jogo, escolha **CABLE Output** como microfone.
-4. Se o cabo estiver instalado mas desativado, o Vozen mostra **Ativar o cabo**.
-5. Se o som do PC sumir depois do VB-Cable, o Windows trocou a saída padrão. O Vozen avisa e abre a tela certa.
+3. Se faltar o cabo virtual, que leva a voz aos outros programas, clique em **Instalar o VB-CABLE** e reinicie o computador. O pacote original vem junto, e essa parte pede administrador.
+4. No Vozen, envie para **CABLE Input**; na chamada ou no jogo, escolha **CABLE Output** como microfone.
+5. Se o cabo estiver instalado mas desativado, o Vozen mostra **Ativar o cabo**.
+6. Se o som do PC sumir depois do VB-Cable, o Windows trocou a saída padrão. O Vozen avisa e abre a tela certa.
 
-O uso segue o [contrato](app/src-tauri/EULA.txt).
+O [VB-CABLE](https://www.vb-cable.com) é da VB-Audio e é donationware: se for útil, contribua. Uso em empresa pede [licença da VB-Audio](https://vb-audio.com/Services/licensing.htm). Desinstalar o Vozen não remove o cabo.
+
+O uso do Vozen segue o [contrato](app/src-tauri/EULA.txt).
 
 ## Compilar
 
@@ -73,7 +74,7 @@ powershell -File tools\compilar.ps1
 .\app\src-tauri\target\release\vozen-app.exe
 ```
 
-O script tira do `.exe` os caminhos da sua máquina e confere isso. O [guia do Windows](docs/CONFIGURACAO-WINDOWS.md) cobre o terminal, e [aqui](docs/SAIDA-SEM-CABO.md) está por que ainda precisa do cabo, e se vale fazer um driver próprio.
+Para o instalador, rode antes `tools\vb-cable.ps1`, que baixa e confere o pacote oficial. O script de compilar tira do `.exe` os caminhos da sua máquina e confere isso. O [guia do Windows](docs/CONFIGURACAO-WINDOWS.md) cobre o terminal, e [aqui](docs/SAIDA-SEM-CABO.md) está por que ainda precisa do cabo, e se vale fazer um driver próprio.
 
 ## Ainda falta
 

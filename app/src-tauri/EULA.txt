@@ -22,7 +22,9 @@ prejudicar a audição e o equipamento. No limite permitido pela lei, o titular 
 danos indiretos. Direitos do consumidor previstos em lei não são afetados.
 
 5. Programas e bibliotecas de terceiros
-O VB-Cable é instalado por você e segue a licença da VB-Audio. As bibliotecas usadas pelo Vozen
+O instalador do Vozen leva o pacote original do VB-CABLE, da VB-Audio (www.vb-cable.com), que só é
+instalado se você pedir e segue a licença da VB-Audio. VB-CABLE é donationware: toda contribuição é
+bem-vinda, e o uso em empresas pede licença comprada na VB-Audio. As bibliotecas usadas pelo Vozen
 seguem as próprias licenças, reunidas em TERCEIROS.txt, na pasta do programa.
 
 6. Lei

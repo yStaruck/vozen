@@ -33,6 +33,7 @@ for nome, versao, licenca, lista in sorted(pacotes):
     for t in lista:
         grupos.setdefault(" ".join(t.split()), (t, []))[1].append(f"{nome} {versao} ({licenca})")
 partes = ["Vozen: avisos das bibliotecas de terceiros\n\nCada biblioteca segue a própria licença, reproduzida abaixo."]
+partes.append("VB-CABLE (www.vb-cable.com), de VB-Audio Software, V. Burel\n\nO pacote original vai na pasta vb-cable, sem alterações, com a licença em readme.txt.\nVB-CABLE is a donationware, all participations are welcome.")
 partes += ["\n".join(quem) + "\n\n" + t for t, quem in grupos.values()]
 if sem:
     partes.append("Sem arquivo de licença no pacote; vale a licença declarada:\n" + "\n".join(sem))
